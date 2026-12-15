@@ -1,13 +1,15 @@
 // 挑選畫面與共用狀態
 (() => {
   const ALL = window.DRAMAS;
+  const SEASONS = { 冬: "冬（1月期）", 春: "春（4月期）", 夏: "夏（7月期）", 秋: "秋（10月期）", 不分季: "不分季" };
+  const ORDER = ["冬", "春", "夏", "秋", "不分季"];
   const STORE = "dorama-watched";
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const norm = (s) => s.normalize("NFKC").toLowerCase().replace(/[\s・･]/g, "");
-  const timeKey = (d) => `${d.y}${d.date || "9999"}`;
+  const timeKey = (d) => `${d.y}${ORDER.indexOf(d.s)}${d.date || "9999"}`;
 
-  ALL.sort((a, b) => b.y - a.y || (a.date || "9999").localeCompare(b.date || "9999"));
+  ALL.sort((a, b) => b.y - a.y || ORDER.indexOf(b.s) - ORDER.indexOf(a.s) || (a.date || "9999").localeCompare(b.date || "9999"));
   ALL.forEach((d) => { d.key = norm([d.t, d.zh, d.lead, d.cast].join(" ")); });
   const byId = new Map(ALL.map((d) => [d.id, d]));
 
@@ -28,7 +30,7 @@
   const leadHtml = (d) => d.lead ? `<div class="lead"><i>主演</i>${esc(d.lead)}</div>` : "";
 
   window.App = {
-    $, esc, titleHtml, titleText, leadHtml, timeKey,
+    SEASONS, $, esc, titleHtml, titleText, leadHtml, timeKey,
     list: () => [...picked].map((id) => byId.get(id)),
     add(ids) { ids.forEach((id) => picked.add(id)); commit(); },
     remove(ids) { ids.forEach((id) => picked.delete(id)); commit(); },
@@ -36,7 +38,7 @@
     onChange(fn) { listeners.push(fn); },
   };
 
-  const filters = { y: new Set(), type: new Set(), sg: new Set(), day: new Set(), band: new Set() };
+  const filters = { y: new Set(), s: new Set(), type: new Set(), sg: new Set(), day: new Set(), band: new Set() };
   let shown = [];
   const uniq = (field) => [...new Set(ALL.map((d) => d[field]).filter(Boolean))];
   const tally = (field, v) => ALL.filter((d) => d[field] === v).length;
@@ -44,6 +46,7 @@
     y: uniq("y").sort((a, b) => b - a),
     type: ["黃金檔", "深夜劇", "SP", "串流", "大河", "晨間", "夜間", "未分類"].filter((t) => ALL.some((d) => d.type === t)),
     sg: uniq("sg").sort((a, b) => tally("sg", b) - tally("sg", a)),
+    s: [...ORDER],
     day: [..."月火水木金土日"],
     band: ["19–21時", "22時台", "23時台", "深夜 (0–4時)", "白天 (4–18時)"],
   };
@@ -78,7 +81,7 @@
     let last = "";
     const html = [];
     for (const d of shown) {
-      const group = `${d.y} 年`;
+      const group = `${d.y} ${SEASONS[d.s]}`;
       if (group !== last) { html.push(`<li class="group">${group}</li>`); last = group; }
       const cast = !d.lead && d.cast ? `<div class="cast">出演：${esc(d.cast.split("、").slice(0, 4).join("、"))}</div>` : "";
       const where = [d.st, d.slot, d.date && `${d.date} 開播`].filter(Boolean).map(esc).join(" · ");
@@ -94,7 +97,7 @@
     const list = window.App.list();
     document.querySelectorAll(".picked").forEach((el) => { el.textContent = list.length; });
     $("preview").innerHTML = list.map((d) =>
-      `<div class="row1"><span>${titleHtml(d)}<small>${d.y}${d.lead ? " · " + esc(d.lead) : ""}</small></span>
+      `<div class="row1"><span>${titleHtml(d)}<small>${d.y} ${d.s}${d.lead ? " · " + esc(d.lead) : ""}</small></span>
        <button type="button" data-id="${d.id}" aria-label="移除 ${esc(d.t)}">✕</button></div>`).join("")
       || `<p class="hint">左邊勾選後會出現在這裡。</p>`;
     document.querySelectorAll("#list input").forEach((box) => { box.checked = picked.has(box.dataset.id); });

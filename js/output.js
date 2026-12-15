@@ -1,6 +1,6 @@
 // 排序與輸出畫面
 (() => {
-  const { $, titleHtml, titleText, leadHtml, timeKey } = window.App;
+  const { $, SEASONS, titleHtml, titleText, leadHtml, timeKey } = window.App;
   const cards = $("cards");
   let style = "guide", format = "image", page = 0, previous = null, shotUrl = "";
   const visible = () => !$("outputView").hidden;
@@ -8,7 +8,7 @@
   function renderCards() {
     cards.innerHTML = window.App.list().map((d) => `<li class="card" data-id="${d.id}">
       <span class="handle" aria-hidden="true">≡</span><span class="num"></span>
-      <div class="info"><div class="title">${titleHtml(d)}</div>${leadHtml(d)}<div class="meta">${d.y}</div></div>
+      <div class="info"><div class="title">${titleHtml(d)}</div>${leadHtml(d)}<div class="meta">${d.y} ${SEASONS[d.s]}</div></div>
       <span class="moves"><button type="button" data-move="-1" aria-label="上移">▲</button><button type="button" data-move="1" aria-label="下移">▼</button></span>
       <button type="button" class="remove" aria-label="移除">✕</button></li>`).join("")
       || `<li class="empty">還沒有勾選任何日劇。<br><a href="#">回去挑選</a></li>`;
@@ -85,7 +85,7 @@
   function asText() {
     const list = window.App.list();
     return [`${heading()}（${list.length} 部）`, "",
-      ...list.map((d, i) => `${i + 1}. ${titleText(d)}${d.lead ? `｜主演：${d.lead}` : ""}｜${d.y}`)].join("\n");
+      ...list.map((d, i) => `${i + 1}. ${titleText(d)}${d.lead ? `｜主演：${d.lead}` : ""}｜${d.y} ${d.s}`)].join("\n");
   }
 
   function asCsv() {
@@ -94,8 +94,8 @@
       if (/^[=+\-@]/.test(s)) s = `'${s}`;
       return `"${s.replace(/"/g, '""')}"`;
     };
-    const rows = [["順序", "劇名中文", "劇名原文", "主演", "年份", "電視台", "時段", "類型", "首播日"],
-      ...window.App.list().map((d, i) => [i + 1, d.zh, d.t, d.lead, d.y, d.st, d.slot, d.type, d.date])];
+    const rows = [["順序", "劇名中文", "劇名原文", "主演", "年份", "季節", "電視台", "時段", "類型", "首播日"],
+      ...window.App.list().map((d, i) => [i + 1, d.zh, d.t, d.lead, d.y, d.s, d.st, d.slot, d.type, d.date])];
     return rows.map((r) => r.map(cell).join(",")).join("\r\n");
   }
 

@@ -1,6 +1,7 @@
 // 三種固定風格的清單圖片（Canvas 繪製，不需外部套件）
 (() => {
   const W = 1080;
+  const SEASON_COLOR = { 冬: "#6ea8ff", 春: "#ff8fb1", 夏: "#3fd0b6", 秋: "#ffa15c", 不分季: "#9ea3c0" };
   const SANS = '"PingFang TC","Hiragino Sans","Noto Sans TC",sans-serif';
   const SERIF = '"Songti TC","Hiragino Mincho ProN","Noto Serif TC",serif';
   const PER_PAGE = { guide: 20, paper: 16, night: 30 };
@@ -32,7 +33,7 @@
     push(d.zh || d.t, o.title, 700, o.ink, 0, 2);
     if (d.zh) push(`（${d.t}）`, o.sub, 400, o.muted, 6, 1);
     if (d.lead) push(`主演　${d.lead}`, o.lead, 600, o.accent, 10, 2);
-    push(`${d.y}　${d.st || ""}`.trim(), o.meta, 400, o.muted, 10, 1);
+    push(`${d.y} ${d.s}　${d.st || ""}`.trim(), o.meta, 400, o.muted, 10, 1);
     const height = rows.reduce((sum, r) => sum + r.gap + r.size * 1.2, 0);
     const draw = (ctx, x, y, align = "left") => {
       ctx.textAlign = align;
@@ -105,7 +106,7 @@
       return el;
     },
 
-    // 深夜放送：深色雙欄卡片，金色色條
+    // 深夜放送：深色雙欄卡片，季節色條
     night(items, info) {
       const o = { family: SANS, ink: "#ffffff", muted: "#9ea3c0", accent: "#ffd479", title: 32, sub: 21, lead: 25, meta: 19 };
       const measure = canvas(10)[1];
@@ -129,7 +130,7 @@
           ctx.beginPath();
           ctx.roundRect ? ctx.roundRect(x, y, cw, h, 18) : ctx.rect(x, y, cw, h);
           ctx.fill();
-          rect(ctx, x + 18, y + 24, 7, h - 48, "#ffd479");
+          rect(ctx, x + 18, y + 24, 7, h - 48, SEASON_COLOR[items[i].s]);
           blocks[i].draw(ctx, x + 42, y + 24);
         });
         y += h + 20;
