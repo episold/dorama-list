@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>日劇清單產生器</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="top">
+    <div>
+      <h1>日劇清單產生器</h1>
+      <p>2020–2026 · 勾選看過的日劇，產生你的清單</p>
+    </div>
+    <a id="nav" class="nav" href="#output">整理與輸出 →</a>
+  </header>
+
+  <!-- 畫面一：挑選 -->
+  <div class="layout" id="pickView">
+    <main>
+      <section class="filters" aria-label="篩選">
+        <div class="searchrow">
+          <input id="q" type="search" placeholder="搜尋劇名或人名…" aria-label="搜尋劇名或人名">
+          <button type="button" id="toggle" aria-expanded="false">篩選</button>
+        </div>
+        <div id="more">
+          <div class="row"><span class="label">年份</span><div class="chips" data-filter="y"></div></div>
+          <div class="row"><span class="label">類型</span><div class="chips" data-filter="type"></div></div>
+          <div class="row selects">
+            <label>電視台 <select data-filter="sg"></select></label>
+            <label>星期 <select data-filter="day"></select></label>
+            <label>時間 <select data-filter="band"></select></label>
+            <button type="button" id="reset" class="link">清除篩選</button>
+          </div>
+        </div>
+      </section>
+
+      <div class="toolbar">
+        <span id="count" aria-live="polite"></span>
+        <span class="spacer"></span>
+        <button type="button" id="checkAll">勾選目前結果</button>
+        <button type="button" id="uncheckAll">取消目前結果</button>
+      </div>
+
+      <ul id="list"></ul>
+    </main>
+
+    <aside aria-label="已選清單">
+      <h2>已看過 <b class="picked">0</b> 部</h2>
+      <a class="button primary" href="#output">整理順序・輸出</a>
+      <div id="preview"></div>
+    </aside>
+
+    <a class="dock" href="#output"><span>已選 <b class="picked">0</b> 部</span><span>整理與輸出 →</span></a>
+  </div>
+
+  <!-- 畫面二：排序與輸出 -->
+  <div id="outputView" hidden>
+    <div class="tabs" role="tablist">
+      <button type="button" role="tab" data-tab="order" aria-selected="true">排順序</button>
+      <button type="button" role="tab" data-tab="export" aria-selected="false">輸出</button>
+    </div>
+    <div class="output" data-tab="order">
+      <section class="orderPane">
+        <div class="toolbar">
+          <b>我的清單（<span class="picked">0</span>）</b>
+          <span class="spacer"></span>
+          <button type="button" id="asc">時間 舊→新</button>
+          <button type="button" id="desc">時間 新→舊</button>
+          <button type="button" id="undo" hidden>復原排序</button>
+          <button type="button" id="clear" class="link">全部清空</button>
+        </div>
+        <p class="hint">按住 ≡ 拖曳調整順序，或用 ▲▼。預設是勾選的順序。</p>
+        <ol id="cards"></ol>
+      </section>
+
+      <section class="exportPane">
+        <label class="field">清單標題 <input id="heading" type="text" value="我看過的日劇" maxlength="30"></label>
+        <div class="seg" id="format">
+          <button type="button" data-format="image" aria-pressed="true">圖片</button>
+          <button type="button" data-format="text" aria-pressed="false">純文字</button>
+          <button type="button" data-format="csv" aria-pressed="false">CSV</button>
+        </div>
+
+        <div id="imagePane">
+          <div class="seg styles" id="styles">
+            <button type="button" data-style="guide" aria-pressed="true">節目表</button>
+            <button type="button" data-style="paper" aria-pressed="false">文庫本</button>
+            <button type="button" data-style="night" aria-pressed="false">深夜放送</button>
+          </div>
+          <div class="pager">
+            <button type="button" id="prev" aria-label="上一張">‹</button>
+            <span id="pageNo"></span>
+            <button type="button" id="next" aria-label="下一張">›</button>
+          </div>
+          <img id="shot" alt="清單圖片預覽">
+          <div class="actions">
+            <button type="button" id="savePng" class="primary">下載這張</button>
+            <button type="button" id="saveAll">下載全部</button>
+          </div>
+          <p class="hint">手機也可以長按預覽圖儲存。</p>
+        </div>
+
+        <div id="textPane" hidden>
+          <textarea id="textOut" readonly aria-label="純文字預覽"></textarea>
+          <div class="actions">
+            <button type="button" id="copy" class="primary">複製文字</button>
+            <button type="button" id="txt">下載 TXT</button>
+          </div>
+        </div>
+
+        <div id="csvPane" hidden>
+          <textarea id="csvOut" readonly wrap="off" aria-label="CSV 預覽"></textarea>
+          <div class="actions"><button type="button" id="csv" class="primary">下載 CSV</button></div>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <script src="data/data.js"></script>
+  <script src="js/app.js"></script>
+  <script src="js/image.js"></script>
+  <script src="js/output.js"></script>
+</body>
+</html>
