@@ -18,7 +18,7 @@
     { id: "good", emoji: "👍", label: "不錯", rank: 2 },
     { id: "ok", emoji: "🙂", label: "還行", rank: 3 },
     { id: "meh", emoji: "👎", label: "不推", rank: 4 },
-    { id: "drop", emoji: "💨", label: "已棄", rank: 5 },
+    { id: "drop", emoji: "💨", label: "已棄", rank: 99 },
   ];
   const RATING_BY_ID = Object.fromEntries(RATINGS.map((r) => [r.id, r]));
 

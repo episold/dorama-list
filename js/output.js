@@ -306,8 +306,8 @@ window.OutputView = (() => {
   $("sortDesc").addEventListener("click", () => applySort((a, b) => timeKey(b).localeCompare(timeKey(a))));
   $("sortRating").addEventListener("click", () =>
     applySort((a, b) => {
-      const ra = RATING_BY_ID[window.App.getMeta(a.id).rating]?.rank ?? 99;
-      const rb = RATING_BY_ID[window.App.getMeta(b.id).rating]?.rank ?? 99;
+      const ra = RATING_BY_ID[window.App.getMeta(a.id).rating]?.rank ?? 50;
+      const rb = RATING_BY_ID[window.App.getMeta(b.id).rating]?.rank ?? 50;
       return ra - rb || timeKey(b).localeCompare(timeKey(a));
     })
   );

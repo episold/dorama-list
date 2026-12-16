@@ -49,7 +49,8 @@ window.SnsTemplates = (() => {
   }
 
   function perPageFor(tpl, opts) {
-    if (tpl === "compact_grid") return opts.showOrig ? 10 : 12;
+    if (tpl === "compact_dark") return opts.showOrig ? 18 : 22;
+    if (tpl === "compact_grid") return opts.showOrig ? 14 : 16;
     if (tpl === "compact_list") return opts.showOrig ? 12 : 14;
     if (tpl === "ticket") return opts.showOrig ? 6 : 7;
     if (tpl === "midnight") return opts.showOrig ? 6 : 7;
@@ -517,11 +518,11 @@ window.SnsTemplates = (() => {
     }
 
     const cols = 2;
-    const rows = opts.showOrig ? 5 : 6;
-    const gridTop = subheading ? 150 : 122;
-    const gridBottom = H - 72;
-    const colGap = 18;
-    const rowGap = 14;
+    const rows = opts.showOrig ? 7 : 8;
+    const gridTop = subheading ? 138 : 112;
+    const gridBottom = H - 56;
+    const colGap = 16;
+    const rowGap = 12;
     const cardW = (W - padX * 2 - colGap) / cols;
     const cardH = (gridBottom - gridTop - rowGap * (rows - 1)) / rows;
 
@@ -537,7 +538,7 @@ window.SnsTemplates = (() => {
 
       // Card surface
       ctx.fillStyle = "#FFFFFF";
-      roundRect(ctx, x, y, cardW, cardH, 14);
+      roundRect(ctx, x, y, cardW, cardH, 13);
       ctx.fill();
       ctx.strokeStyle = "#E2E8F0";
       ctx.lineWidth = 1.5;
@@ -545,63 +546,72 @@ window.SnsTemplates = (() => {
 
       // Left subtle accent bar
       ctx.fillStyle = meta.rating === "love" ? "#E11D48" : "#334155";
-      roundRect(ctx, x, y + 14, 5, cardH - 28, 2.5);
+      roundRect(ctx, x, y + 12, 5, cardH - 24, 2.5);
       ctx.fill();
 
       const innerX = x + 18;
       const innerW = cardW - 32;
-
-      // Top row inside card: Number + Year/Season + Rating pill
-      ctx.fillStyle = "#C83E2B";
-      ctx.font = `800 20px ${FONT}`;
-      ctx.fillText(num, innerX, y + 32);
-
-      const ys = `${item.y || ""} ${item.s || ""}`.trim();
-      ctx.fillStyle = "#64748B";
-      ctx.font = `600 18px ${FONT}`;
-      ctx.fillText(ys, innerX + 34, y + 31);
-
-      if (badge) {
-        ctx.font = `700 17px ${FONT}`;
-        const bw = ctx.measureText(badge).width + 20;
-        const bx = x + cardW - 14 - bw;
-        const rc = RATING_COLORS[meta.rating] || RATING_COLORS.ok;
-        ctx.fillStyle = rc.bg;
-        roundRect(ctx, bx, y + 11, bw, 28, 14);
-        ctx.fill();
-        ctx.fillStyle = rc.fg;
-        ctx.fillText(badge, bx + 10, y + 31);
-      }
-
-      // Drama title
-      ctx.fillStyle = "#0F172A";
-      ctx.font = `700 24px ${FONT}`;
-      ctx.fillText(truncate(ctx, window.App.displayTitle(item), innerW), innerX, y + 68);
-
-      let curY = y + 98;
-      if (opts.showOrig && item.zh && item.t && item.zh !== item.t) {
-        ctx.fillStyle = "#94A3B8";
-        ctx.font = `400 17px ${FONT}`;
-        ctx.fillText(truncate(ctx, item.t, innerW), innerX, curY - 4);
-        curY += 24;
-      }
-
-      // Station + Lead
+      const hasOrig = Boolean(opts.showOrig && item.zh && item.t && item.zh !== item.t);
       const subParts = [];
       if (item.st) subParts.push(item.st);
       if (opts.showLead && item.lead) subParts.push(item.lead);
-      if (subParts.length) {
-        ctx.fillStyle = "#475569";
-        ctx.font = `500 18px ${FONT}`;
-        ctx.fillText(truncate(ctx, subParts.join(" · "), innerW), innerX, curY);
-        curY += 26;
+      const subText = subParts.join(" · ");
+
+      // Compute exact vertical stack height so card has balanced padding
+      const gaps = [32]; // top-meta -> title
+      if (hasOrig) gaps.push(22);
+      if (subText) gaps.push(25);
+      if (note) gaps.push(23);
+      const totalStack = 18 + gaps.reduce((a, b) => a + b, 0);
+      let curY = y + Math.round((cardH - totalStack) / 2) + 17;
+
+      // Row 1: Number + Year/Season + Rating pill
+      ctx.fillStyle = "#C83E2B";
+      ctx.font = `800 19px ${FONT}`;
+      ctx.fillText(num, innerX, curY);
+
+      const ys = `${item.y || ""} ${item.s || ""}`.trim();
+      ctx.fillStyle = "#64748B";
+      ctx.font = `600 17px ${FONT}`;
+      ctx.fillText(ys, innerX + 32, curY - 1);
+
+      if (badge) {
+        ctx.font = `700 16px ${FONT}`;
+        const bw = ctx.measureText(badge).width + 18;
+        const bx = x + cardW - 12 - bw;
+        const rc = RATING_COLORS[meta.rating] || RATING_COLORS.ok;
+        ctx.fillStyle = rc.bg;
+        roundRect(ctx, bx, curY - 19, bw, 25, 12.5);
+        ctx.fill();
+        ctx.fillStyle = rc.fg;
+        ctx.fillText(badge, bx + 9, curY - 1);
       }
 
-      // Optional short note
+      // Row 2: Drama title
+      curY += 32;
+      ctx.fillStyle = "#0F172A";
+      ctx.font = `700 22px ${FONT}`;
+      ctx.fillText(truncate(ctx, window.App.displayTitle(item), innerW), innerX, curY);
+
+      if (hasOrig) {
+        curY += 22;
+        ctx.fillStyle = "#94A3B8";
+        ctx.font = `400 16px ${FONT}`;
+        ctx.fillText(truncate(ctx, item.t, innerW), innerX, curY);
+      }
+
+      if (subText) {
+        curY += 25;
+        ctx.fillStyle = "#475569";
+        ctx.font = `500 17px ${FONT}`;
+        ctx.fillText(truncate(ctx, subText, innerW), innerX, curY);
+      }
+
       if (note) {
+        curY += 23;
         ctx.fillStyle = "#B45309";
-        ctx.font = `600 18px ${FONT}`;
-        ctx.fillText(truncate(ctx, `“${note}”`, innerW), innerX, Math.min(y + cardH - 14, curY + 2));
+        ctx.font = `600 16px ${FONT}`;
+        ctx.fillText(truncate(ctx, `“${note}”`, innerW), innerX, curY);
       }
     });
 
@@ -725,6 +735,164 @@ window.SnsTemplates = (() => {
     ctx.fillText("日劇清單產生器 · 精簡清單", padX, H - 42);
   }
 
+  // =========================================================================
+  // Template 6: 暗色圖鑑（Compact Dark Grid — 1080×1350 4:5 多張輪播，每張 12–14 部）
+  // 午夜松青深色底＋俐落雙欄微卡片＋青瓷／柔金點綴，適合 FB / IG / Threads 多張滑動
+  // =========================================================================
+  function drawCompactDark(ctx, pageItems, ctxInfo) {
+    const { heading, subheading, pageIdx, pageCount, startIndex, totalCount, opts } = ctxInfo;
+
+    const bg = ctx.createLinearGradient(0, 0, W, H);
+    bg.addColorStop(0, "#0F172A");
+    bg.addColorStop(0.55, "#132234");
+    bg.addColorStop(1, "#0C1524");
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, W, H);
+
+    // Subtle top-right & bottom-left glow
+    const g1 = ctx.createRadialGradient(W - 90, 90, 10, W - 90, 90, 360);
+    g1.addColorStop(0, "rgba(45, 212, 191, 0.14)");
+    g1.addColorStop(1, "rgba(45, 212, 191, 0)");
+    ctx.fillStyle = g1;
+    ctx.fillRect(0, 0, W, H);
+
+    const g2 = ctx.createRadialGradient(100, H - 120, 10, 100, H - 120, 340);
+    g2.addColorStop(0, "rgba(251, 191, 36, 0.10)");
+    g2.addColorStop(1, "rgba(251, 191, 36, 0)");
+    ctx.fillStyle = g2;
+    ctx.fillRect(0, 0, W, H);
+
+    const padX = 40;
+
+    // Compact header
+    ctx.fillStyle = "#F8FAFC";
+    ctx.font = `800 38px ${FONT}`;
+    ctx.fillText(truncate(ctx, heading || "我的日劇清單", W - padX * 2 - 200), padX, 74);
+
+    const badgeTop = `${totalCount} 部` + (pageCount > 1 ? ` · ${pageIdx + 1}/${pageCount}` : "");
+    ctx.font = `700 19px ${FONT}`;
+    const bwTop = ctx.measureText(badgeTop).width + 26;
+    ctx.fillStyle = "rgba(94, 234, 212, 0.14)";
+    roundRect(ctx, W - padX - bwTop, 43, bwTop, 34, 17);
+    ctx.fill();
+    ctx.strokeStyle = "rgba(94, 234, 212, 0.35)";
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.fillStyle = "#5EEAD4";
+    ctx.fillText(badgeTop, W - padX - bwTop + 13, 67);
+
+    if (subheading) {
+      ctx.fillStyle = "#94A3B8";
+      ctx.font = `500 18px ${FONT}`;
+      ctx.fillText(truncate(ctx, subheading, W - padX * 2), padX, 102);
+    }
+
+    const cols = 2;
+    const rows = opts.showOrig ? 9 : 11;
+    const gridTop = subheading ? 120 : 96;
+    const gridBottom = H - 44;
+    const colGap = 14;
+    const rowGap = 9;
+    const cardW = (W - padX * 2 - colGap) / cols;
+    const cardH = (gridBottom - gridTop - rowGap * (rows - 1)) / rows;
+
+    pageItems.forEach((item, i) => {
+      const col = i % cols;
+      const row = Math.floor(i / cols);
+      const x = padX + col * (cardW + colGap);
+      const y = gridTop + row * (cardH + rowGap);
+      const num = String(startIndex + i + 1).padStart(2, "0");
+      const meta = window.App.getMeta(item.id);
+      const badge = opts.showRating ? ratingBadgeText(meta) : "";
+      const note = opts.showRating && meta.note ? meta.note.trim() : "";
+
+      // Frosted dark card
+      ctx.fillStyle = "rgba(30, 44, 66, 0.80)";
+      roundRect(ctx, x, y, cardW, cardH, 11);
+      ctx.fill();
+      ctx.strokeStyle = "rgba(148, 163, 184, 0.16)";
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+
+      // Subtle left accent line
+      const barGrad = ctx.createLinearGradient(0, y + 10, 0, y + cardH - 10);
+      if (meta.rating === "love") {
+        barGrad.addColorStop(0, "#FB7185");
+        barGrad.addColorStop(1, "#FDBA74");
+      } else {
+        barGrad.addColorStop(0, "#5EEAD4");
+        barGrad.addColorStop(1, "#38BDF8");
+      }
+      ctx.fillStyle = barGrad;
+      roundRect(ctx, x + 10, y + 12, 4, cardH - 24, 2);
+      ctx.fill();
+
+      const tx = x + 24;
+      const innerW = cardW - 36;
+      const hasOrig = Boolean(opts.showOrig && item.zh && item.t && item.zh !== item.t);
+
+      // Compute exact vertical stack to vertically center lines inside the tight card
+      const lineGaps = [];
+      if (hasOrig) lineGaps.push(22);
+      lineGaps.push(hasOrig ? 24 : (note ? 25 : 28)); // meta line
+      if (note) lineGaps.push(23);
+      const totalH = 19 + lineGaps.reduce((a, b) => a + b, 0);
+      let curY = y + Math.round((cardH - totalH) / 2) + 18;
+
+      // Top line: number + title + optional right rating pill
+      let titleW = innerW - 30;
+      if (badge) {
+        ctx.font = `700 15px ${FONT}`;
+        const bw = ctx.measureText(badge).width + 14;
+        titleW -= bw + 8;
+        const bx = x + cardW - 10 - bw;
+        const rc = RATING_COLORS[meta.rating] || RATING_COLORS.ok;
+        ctx.fillStyle = rc.darkBg;
+        roundRect(ctx, bx, curY - 19, bw, 24, 12);
+        ctx.fill();
+        ctx.fillStyle = rc.darkFg;
+        ctx.fillText(badge, bx + 7, curY - 2);
+      }
+
+      ctx.fillStyle = "#5EEAD4";
+      ctx.font = `700 17px monospace`;
+      ctx.fillText(num, tx, curY);
+
+      ctx.fillStyle = "#F8FAFC";
+      ctx.font = `700 21px ${FONT}`;
+      ctx.fillText(truncate(ctx, window.App.displayTitle(item), titleW), tx + 29, curY);
+
+      if (hasOrig) {
+        curY += 22;
+        ctx.fillStyle = "#94A3B8";
+        ctx.font = `400 15px ${FONT}`;
+        ctx.fillText(truncate(ctx, item.t, innerW), tx, curY);
+      }
+
+      // Lead + Year/Season + Station
+      curY += hasOrig ? 24 : (note ? 25 : 28);
+      const line2 = [];
+      if (opts.showLead && item.lead) line2.push(item.lead);
+      line2.push(`${item.y || ""} ${item.s || ""}`.trim());
+      if (item.st) line2.push(item.st);
+      ctx.fillStyle = "#CBD5E1";
+      ctx.font = `500 16px ${FONT}`;
+      ctx.fillText(truncate(ctx, line2.filter(Boolean).join(" · "), innerW), tx, curY);
+
+      if (note) {
+        curY += 23;
+        ctx.fillStyle = "#FCD34D";
+        ctx.font = `600 15px ${FONT}`;
+        ctx.fillText(truncate(ctx, `「${note}」`, innerW), tx, curY);
+      }
+    });
+
+    // Footer
+    ctx.fillStyle = "#64748B";
+    ctx.font = `600 16px ${FONT}`;
+    ctx.fillText("日劇清單產生器", padX, H - 18);
+  }
+
   function renderPage(items, tpl, pageIdx, opts) {
     const pages = paginate(items, tpl, opts);
     const safeIdx = Math.max(0, Math.min(pageIdx, pages.length - 1));
@@ -749,6 +917,7 @@ window.SnsTemplates = (() => {
     else if (tpl === "midnight") drawMidnight(ctx, pages[safeIdx], info);
     else if (tpl === "compact_grid") drawCompactGrid(ctx, pages[safeIdx], info);
     else if (tpl === "compact_list") drawCompactList(ctx, pages[safeIdx], info);
+    else if (tpl === "compact_dark") drawCompactDark(ctx, pages[safeIdx], info);
     else drawEditorial(ctx, pages[safeIdx], info);
 
     return { canvas, pageIdx: safeIdx, pageCount: pages.length };
