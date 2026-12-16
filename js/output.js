@@ -1,6 +1,6 @@
 // 編輯排序、增刪、評價與輸出（SNS 圖片 / 純文字 / CSV）
 window.OutputView = (() => {
-  const { $, esc, displayTitle, timeKey, showToast, RATINGS, RATING_BY_ID } = window.App;
+  const { $, esc, displayTitle, timeKey, showToast, RATINGS, RATING_BY_ID, getTags, ratingSortRank } = window.App;
 
   let currentFormat = "image";
   let currentTpl = "editorial";
@@ -36,8 +36,9 @@ window.OutputView = (() => {
           .filter(Boolean)
           .join(" · ");
 
+        const tags = getTags(meta);
         const pills = RATINGS.map((r) => {
-          const on = meta.rating === r.id;
+          const on = tags.includes(r.id);
           return `<button type="button" class="rate-pill" data-rate="${r.id}" aria-pressed="${on}">${r.emoji} ${r.label}</button>`;
         }).join("");
 
@@ -75,7 +76,8 @@ window.OutputView = (() => {
 
     items.forEach((d, idx) => {
       const meta = window.App.getMeta(d.id);
-      const r = meta.rating ? RATING_BY_ID[meta.rating] : null;
+      const tags = getTags(meta);
+      const tagStr = tags.map((id) => `${RATING_BY_ID[id].emoji}${RATING_BY_ID[id].label}`).join(" ");
       const title =
         opts.showOrig && d.zh && d.t && d.zh !== d.t
           ? `${d.zh}（${d.t}）`
@@ -84,7 +86,7 @@ window.OutputView = (() => {
       const tag = [d.y, d.s].filter(Boolean).join(" ");
       if (tag) bits.push(`[${tag}]`);
       if (opts.showLead && d.lead) bits.push(`主演：${d.lead}`);
-      if (opts.showRating && r) bits.push(`${r.emoji}${r.label}`);
+      if (opts.showRating && tagStr) bits.push(tagStr);
       if (opts.showRating && meta.note) bits.push(`— ${meta.note}`);
       lines.push(bits.join(" "));
     });
@@ -101,8 +103,8 @@ window.OutputView = (() => {
     const rows = [header.map(csvCell).join(",")];
     items.forEach((d, idx) => {
       const meta = window.App.getMeta(d.id);
-      const r = meta.rating ? RATING_BY_ID[meta.rating] : null;
-      const ratingText = r ? `${r.emoji} ${r.label}` : "";
+      const tags = getTags(meta);
+      const ratingText = tags.map((id) => `${RATING_BY_ID[id].emoji} ${RATING_BY_ID[id].label}`).join(" / ");
       rows.push(
         [
           idx + 1,
@@ -185,8 +187,9 @@ window.OutputView = (() => {
     const rateBtn = e.target.closest("[data-rate]");
     if (rateBtn) {
       const rId = rateBtn.dataset.rate;
-      const cur = window.App.getMeta(id).rating;
-      window.App.setMeta(id, { rating: cur === rId ? "" : rId });
+      const cur = getTags(window.App.getMeta(id));
+      const next = cur.includes(rId) ? cur.filter((x) => x !== rId) : [...cur, rId];
+      window.App.setMeta(id, { ratings: next });
       return;
     }
 
@@ -306,8 +309,8 @@ window.OutputView = (() => {
   $("sortDesc").addEventListener("click", () => applySort((a, b) => timeKey(b).localeCompare(timeKey(a))));
   $("sortRating").addEventListener("click", () =>
     applySort((a, b) => {
-      const ra = RATING_BY_ID[window.App.getMeta(a.id).rating]?.rank ?? 50;
-      const rb = RATING_BY_ID[window.App.getMeta(b.id).rating]?.rank ?? 50;
+      const ra = ratingSortRank(window.App.getMeta(a.id));
+      const rb = ratingSortRank(window.App.getMeta(b.id));
       return ra - rb || timeKey(b).localeCompare(timeKey(a));
     })
   );

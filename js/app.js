@@ -19,8 +19,32 @@
     { id: "ok", emoji: "🙂", label: "還行", rank: 3 },
     { id: "meh", emoji: "👎", label: "不推", rank: 4 },
     { id: "drop", emoji: "💨", label: "已棄", rank: 99 },
+    { id: "rewatch", emoji: "🔁", label: "重刷", rank: 15 },
+    { id: "ongoing", emoji: "📺", label: "尚未完結", rank: 25 },
   ];
   const RATING_BY_ID = Object.fromEntries(RATINGS.map((r) => [r.id, r]));
+  const SCORE_TAG_SET = new Set(["love", "good", "ok", "meh", "drop"]);
+
+  function getTags(meta) {
+    if (!meta) return [];
+    const raw = Array.isArray(meta.ratings)
+      ? meta.ratings
+      : meta.rating
+      ? [meta.rating]
+      : [];
+    const set = new Set(raw.filter((id) => RATING_BY_ID[id]));
+    return RATINGS.map((r) => r.id).filter((id) => set.has(id));
+  }
+
+  function ratingSortRank(meta) {
+    const tags = getTags(meta);
+    if (!tags.length) return 50;
+    const scoreTags = tags.filter((id) => SCORE_TAG_SET.has(id));
+    if (scoreTags.length) {
+      return Math.min(...scoreTags.map((id) => RATING_BY_ID[id].rank));
+    }
+    return Math.min(...tags.map((id) => RATING_BY_ID[id].rank));
+  }
 
   const $ = (id) => document.getElementById(id);
   const esc = (s) =>
@@ -327,6 +351,8 @@
   window.App = {
     RATINGS,
     RATING_BY_ID,
+    getTags,
+    ratingSortRank,
     SEASON_ORDER,
     $,
     esc,
@@ -335,10 +361,15 @@
     showToast,
     list: pickedList,
     getMeta(id) {
-      return state.meta[id] || { rating: "", note: "" };
+      const m = state.meta[id];
+      if (!m) return { ratings: [], note: "" };
+      return { ratings: getTags(m), note: m.note || "" };
     },
     setMeta(id, patch) {
-      state.meta[id] = { ...(state.meta[id] || { rating: "", note: "" }), ...patch };
+      const cur = state.meta[id] || {};
+      const next = { ratings: getTags(cur), note: cur.note || "", ...patch };
+      delete next.rating;
+      state.meta[id] = next;
       saveState();
     },
     add(ids) {

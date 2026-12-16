@@ -6,11 +6,13 @@ window.SnsTemplates = (() => {
   const SERIF = '"Hiragino Mincho ProN", "Noto Serif TC", "Songti TC", Georgia, serif';
 
   const RATING_COLORS = {
-    love: { bg: "#FDE8E8", fg: "#B91C1C", darkBg: "rgba(244,63,94,0.22)", darkFg: "#FDA4AF" },
-    good: { bg: "#FEF3C7", fg: "#B45309", darkBg: "rgba(245,158,11,0.22)", darkFg: "#FCD34D" },
-    ok:   { bg: "#E0F2FE", fg: "#0369A1", darkBg: "rgba(56,189,248,0.22)", darkFg: "#7DD3FC" },
-    meh:  { bg: "#F3F4F6", fg: "#4B5563", darkBg: "rgba(156,163,175,0.22)", darkFg: "#D1D5DB" },
-    drop: { bg: "#EDE9FE", fg: "#6D28D9", darkBg: "rgba(167,139,250,0.22)", darkFg: "#C4B5FD" },
+    love:    { bg: "#FDE8E8", fg: "#B91C1C", darkBg: "rgba(244,63,94,0.22)",  darkFg: "#FDA4AF" },
+    good:    { bg: "#FEF3C7", fg: "#B45309", darkBg: "rgba(245,158,11,0.22)", darkFg: "#FCD34D" },
+    ok:      { bg: "#E0F2FE", fg: "#0369A1", darkBg: "rgba(56,189,248,0.22)", darkFg: "#7DD3FC" },
+    meh:     { bg: "#F3F4F6", fg: "#4B5563", darkBg: "rgba(156,163,175,0.22)", darkFg: "#D1D5DB" },
+    drop:    { bg: "#EDE9FE", fg: "#6D28D9", darkBg: "rgba(167,139,250,0.22)", darkFg: "#C4B5FD" },
+    rewatch: { bg: "#DCFCE7", fg: "#15803D", darkBg: "rgba(34,197,94,0.22)",  darkFg: "#86EFAC" },
+    ongoing: { bg: "#E0E7FF", fg: "#4338CA", darkBg: "rgba(129,140,248,0.24)", darkFg: "#C7D2FE" },
   };
 
   function roundRect(ctx, x, y, w, h, r) {
@@ -42,10 +44,49 @@ window.SnsTemplates = (() => {
     return parts.filter(Boolean).join(" · ");
   }
 
-  function ratingBadgeText(meta) {
-    const r = meta.rating ? window.App.RATING_BY_ID[meta.rating] : null;
-    if (!r) return "";
-    return `${r.emoji} ${r.label}`;
+  function getMetaTags(meta) {
+    return window.App.getTags ? window.App.getTags(meta) : [];
+  }
+
+  // Draw one or more tag pills right-aligned at rightX; returns total width consumed
+  function drawTagPills(ctx, tags, { rightX, topY, h, fontSize, padX = 10, gap = 6, dark = false, border = false, maxW = 360 }) {
+    if (!tags || !tags.length) return 0;
+    ctx.font = `700 ${fontSize}px ${FONT}`;
+
+    // Build label pills; if total width exceeds maxW, compact later pills to emoji-only
+    const items = tags.map((id) => {
+      const r = window.App.RATING_BY_ID[id];
+      const full = `${r.emoji} ${r.label}`;
+      return { id, emoji: r.emoji, text: full, w: ctx.measureText(full).width + padX * 2 };
+    });
+
+    const totalOf = (arr) => arr.reduce((s, it) => s + it.w, 0) + gap * Math.max(arr.length - 1, 0);
+    if (totalOf(items) > maxW) {
+      for (let i = items.length - 1; i >= 0 && totalOf(items) > maxW; i--) {
+        items[i].text = items[i].emoji;
+        items[i].w = ctx.measureText(items[i].emoji).width + padX * 1.4;
+      }
+    }
+
+    let cursorX = rightX;
+    for (let i = items.length - 1; i >= 0; i--) {
+      const it = items[i];
+      const bx = cursorX - it.w;
+      const rc = RATING_COLORS[it.id] || RATING_COLORS.ok;
+      ctx.fillStyle = dark ? rc.darkBg : rc.bg;
+      roundRect(ctx, bx, topY, it.w, h, h / 2);
+      ctx.fill();
+      if (border) {
+        ctx.strokeStyle = dark ? rc.darkFg : rc.fg;
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+      }
+      ctx.fillStyle = dark ? rc.darkFg : rc.fg;
+      const tw = ctx.measureText(it.text).width;
+      ctx.fillText(it.text, bx + (it.w - tw) / 2, topY + h * 0.72);
+      cursorX = bx - gap;
+    }
+    return rightX - (cursorX + gap);
   }
 
   function perPageFor(tpl, opts) {
@@ -125,7 +166,7 @@ window.SnsTemplates = (() => {
       const y = listTop + i * rowH;
       const num = String(startIndex + i + 1).padStart(2, "0");
       const meta = window.App.getMeta(item.id);
-      const badge = opts.showRating ? ratingBadgeText(meta) : "";
+      const tags = opts.showRating ? getMetaTags(meta) : [];
       const note = opts.showRating && meta.note ? meta.note.trim() : "";
 
       // Number column
@@ -133,19 +174,16 @@ window.SnsTemplates = (() => {
       ctx.font = `700 30px ${SERIF}`;
       ctx.fillText(num, padX, y + 36);
 
-      // Right rating pill
-      let badgeW = 0;
-      if (badge) {
-        ctx.font = `700 22px ${FONT}`;
-        badgeW = ctx.measureText(badge).width + 32;
-        const bx = W - padX - badgeW;
-        const rc = RATING_COLORS[meta.rating] || RATING_COLORS.ok;
-        ctx.fillStyle = rc.bg;
-        roundRect(ctx, bx, y + 8, badgeW, 38, 19);
-        ctx.fill();
-        ctx.fillStyle = rc.fg;
-        ctx.fillText(badge, bx + 16, y + 35);
-      }
+      // Right rating pills
+      const badgeW = drawTagPills(ctx, tags, {
+        rightX: W - padX,
+        topY: y + 8,
+        h: 36,
+        fontSize: tags.length > 1 ? 19 : 21,
+        padX: tags.length > 1 ? 11 : 15,
+        gap: 8,
+        maxW: 420,
+      });
 
       // Main title
       const textX = padX + 64;
@@ -263,7 +301,7 @@ window.SnsTemplates = (() => {
       const y = startY + i * (cardH + gap);
       const num = String(startIndex + i + 1).padStart(2, "0");
       const meta = window.App.getMeta(item.id);
-      const badge = opts.showRating ? ratingBadgeText(meta) : "";
+      const tags = opts.showRating ? getMetaTags(meta) : [];
       const note = opts.showRating && meta.note ? meta.note.trim() : "";
 
       // Card container
@@ -285,9 +323,12 @@ window.SnsTemplates = (() => {
       const nw = ctx.measureText(num).width;
       ctx.fillText(num, padX + (66 - nw) / 2, y + cardH / 2 + 9);
 
-      // Stamp rating on right
+      // Stamp ratings on right
       let stampSpace = 0;
-      if (badge) {
+      if (tags.length === 1) {
+        const id = tags[0];
+        const r = window.App.RATING_BY_ID[id];
+        const badge = `${r.emoji} ${r.label}`;
         ctx.save();
         ctx.font = `700 21px ${FONT}`;
         const bw = ctx.measureText(badge).width + 28;
@@ -296,7 +337,7 @@ window.SnsTemplates = (() => {
         const cy = y + cardH / 2;
         ctx.translate(cx, cy);
         ctx.rotate(-0.07);
-        const rc = RATING_COLORS[meta.rating] || RATING_COLORS.ok;
+        const rc = RATING_COLORS[id] || RATING_COLORS.ok;
         ctx.fillStyle = rc.bg;
         roundRect(ctx, -bw / 2, -21, bw, 42, 8);
         ctx.fill();
@@ -306,6 +347,18 @@ window.SnsTemplates = (() => {
         ctx.fillStyle = rc.fg;
         ctx.fillText(badge, -bw / 2 + 14, 8);
         ctx.restore();
+      } else if (tags.length > 1) {
+        const usedW = drawTagPills(ctx, tags, {
+          rightX: W - padX - 16,
+          topY: y + 16,
+          h: 34,
+          fontSize: 18,
+          padX: 10,
+          gap: 7,
+          border: true,
+          maxW: 340,
+        });
+        stampSpace = usedW + 16;
       }
 
       const cx = padX + 86;
@@ -412,7 +465,7 @@ window.SnsTemplates = (() => {
       const y = startY + i * (cardH + gap);
       const num = String(startIndex + i + 1).padStart(2, "0");
       const meta = window.App.getMeta(item.id);
-      const badge = opts.showRating ? ratingBadgeText(meta) : "";
+      const tags = opts.showRating ? getMetaTags(meta) : [];
       const note = opts.showRating && meta.note ? meta.note.trim() : "";
 
       // Glass card
@@ -428,19 +481,17 @@ window.SnsTemplates = (() => {
       ctx.font = `800 30px ${FONT}`;
       ctx.fillText(num, padX + 24, y + 48);
 
-      // Right rating pill
-      let badgeW = 0;
-      if (badge) {
-        ctx.font = `700 21px ${FONT}`;
-        badgeW = ctx.measureText(badge).width + 30;
-        const bx = W - padX - 22 - badgeW;
-        const rc = RATING_COLORS[meta.rating] || RATING_COLORS.ok;
-        ctx.fillStyle = rc.darkBg;
-        roundRect(ctx, bx, y + 18, badgeW, 38, 19);
-        ctx.fill();
-        ctx.fillStyle = rc.darkFg;
-        ctx.fillText(badge, bx + 15, y + 44);
-      }
+      // Right rating pills
+      const badgeW = drawTagPills(ctx, tags, {
+        rightX: W - padX - 22,
+        topY: y + 18,
+        h: 36,
+        fontSize: tags.length > 1 ? 18 : 20,
+        padX: tags.length > 1 ? 11 : 14,
+        gap: 8,
+        dark: true,
+        maxW: 380,
+      });
 
       const tx = padX + 82;
       const maxTitleW = W - padX - 24 - tx - (badgeW ? badgeW + 16 : 0);
@@ -533,7 +584,7 @@ window.SnsTemplates = (() => {
       const y = gridTop + row * (cardH + rowGap);
       const num = String(startIndex + i + 1).padStart(2, "0");
       const meta = window.App.getMeta(item.id);
-      const badge = opts.showRating ? ratingBadgeText(meta) : "";
+      const tags = opts.showRating ? getMetaTags(meta) : [];
       const note = opts.showRating && meta.note ? meta.note.trim() : "";
 
       // Card surface
@@ -545,7 +596,7 @@ window.SnsTemplates = (() => {
       ctx.stroke();
 
       // Left subtle accent bar
-      ctx.fillStyle = meta.rating === "love" ? "#E11D48" : "#334155";
+      ctx.fillStyle = tags.includes("love") ? "#E11D48" : "#334155";
       roundRect(ctx, x, y + 12, 5, cardH - 24, 2.5);
       ctx.fill();
 
@@ -565,7 +616,7 @@ window.SnsTemplates = (() => {
       const totalStack = 18 + gaps.reduce((a, b) => a + b, 0);
       let curY = y + Math.round((cardH - totalStack) / 2) + 17;
 
-      // Row 1: Number + Year/Season + Rating pill
+      // Row 1: Number + Year/Season + Rating pills
       ctx.fillStyle = "#C83E2B";
       ctx.font = `800 19px ${FONT}`;
       ctx.fillText(num, innerX, curY);
@@ -575,17 +626,15 @@ window.SnsTemplates = (() => {
       ctx.font = `600 17px ${FONT}`;
       ctx.fillText(ys, innerX + 32, curY - 1);
 
-      if (badge) {
-        ctx.font = `700 16px ${FONT}`;
-        const bw = ctx.measureText(badge).width + 18;
-        const bx = x + cardW - 12 - bw;
-        const rc = RATING_COLORS[meta.rating] || RATING_COLORS.ok;
-        ctx.fillStyle = rc.bg;
-        roundRect(ctx, bx, curY - 19, bw, 25, 12.5);
-        ctx.fill();
-        ctx.fillStyle = rc.fg;
-        ctx.fillText(badge, bx + 9, curY - 1);
-      }
+      drawTagPills(ctx, tags, {
+        rightX: x + cardW - 12,
+        topY: curY - 19,
+        h: 25,
+        fontSize: tags.length > 1 ? 14 : 15,
+        padX: tags.length > 1 ? 7 : 9,
+        gap: 5,
+        maxW: cardW - 155,
+      });
 
       // Row 2: Drama title
       curY += 32;
@@ -670,7 +719,7 @@ window.SnsTemplates = (() => {
       const y = listTop + i * rowH;
       const num = String(startIndex + i + 1).padStart(2, "0");
       const meta = window.App.getMeta(item.id);
-      const badge = opts.showRating ? ratingBadgeText(meta) : "";
+      const tags = opts.showRating ? getMetaTags(meta) : [];
       const note = opts.showRating && meta.note ? meta.note.trim() : "";
 
       // Alternating zebra tint
@@ -684,20 +733,17 @@ window.SnsTemplates = (() => {
       ctx.font = `700 22px monospace`;
       ctx.fillText(num, padX, y + 34);
 
-      // Right rating pill
-      let rightReserve = 0;
-      if (badge) {
-        ctx.font = `700 18px ${FONT}`;
-        const bw = ctx.measureText(badge).width + 22;
-        rightReserve = bw + 14;
-        const bx = W - padX - bw;
-        const rc = RATING_COLORS[meta.rating] || RATING_COLORS.ok;
-        ctx.fillStyle = rc.bg;
-        roundRect(ctx, bx, y + 11, bw, 30, 15);
-        ctx.fill();
-        ctx.fillStyle = rc.fg;
-        ctx.fillText(badge, bx + 11, y + 32);
-      }
+      // Right rating pills
+      const usedW = drawTagPills(ctx, tags, {
+        rightX: W - padX,
+        topY: y + 11,
+        h: 29,
+        fontSize: tags.length > 1 ? 16 : 18,
+        padX: tags.length > 1 ? 9 : 11,
+        gap: 6,
+        maxW: 360,
+      });
+      const rightReserve = usedW ? usedW + 14 : 0;
 
       const tx = padX + 46;
       const availW = W - padX - tx - rightReserve;
@@ -803,7 +849,7 @@ window.SnsTemplates = (() => {
       const y = gridTop + row * (cardH + rowGap);
       const num = String(startIndex + i + 1).padStart(2, "0");
       const meta = window.App.getMeta(item.id);
-      const badge = opts.showRating ? ratingBadgeText(meta) : "";
+      const tags = opts.showRating ? getMetaTags(meta) : [];
       const note = opts.showRating && meta.note ? meta.note.trim() : "";
 
       // Frosted dark card
@@ -816,7 +862,7 @@ window.SnsTemplates = (() => {
 
       // Subtle left accent line
       const barGrad = ctx.createLinearGradient(0, y + 10, 0, y + cardH - 10);
-      if (meta.rating === "love") {
+      if (tags.includes("love")) {
         barGrad.addColorStop(0, "#FB7185");
         barGrad.addColorStop(1, "#FDBA74");
       } else {
@@ -839,20 +885,18 @@ window.SnsTemplates = (() => {
       const totalH = 19 + lineGaps.reduce((a, b) => a + b, 0);
       let curY = y + Math.round((cardH - totalH) / 2) + 18;
 
-      // Top line: number + title + optional right rating pill
-      let titleW = innerW - 30;
-      if (badge) {
-        ctx.font = `700 15px ${FONT}`;
-        const bw = ctx.measureText(badge).width + 14;
-        titleW -= bw + 8;
-        const bx = x + cardW - 10 - bw;
-        const rc = RATING_COLORS[meta.rating] || RATING_COLORS.ok;
-        ctx.fillStyle = rc.darkBg;
-        roundRect(ctx, bx, curY - 19, bw, 24, 12);
-        ctx.fill();
-        ctx.fillStyle = rc.darkFg;
-        ctx.fillText(badge, bx + 7, curY - 2);
-      }
+      // Top line: number + title + optional right rating pills
+      const usedW = drawTagPills(ctx, tags, {
+        rightX: x + cardW - 10,
+        topY: curY - 19,
+        h: 24,
+        fontSize: tags.length > 1 ? 13 : 15,
+        padX: tags.length > 1 ? 6 : 7,
+        gap: 5,
+        dark: true,
+        maxW: cardW - 210,
+      });
+      const titleW = innerW - 30 - (usedW ? usedW + 8 : 0);
 
       ctx.fillStyle = "#5EEAD4";
       ctx.font = `700 17px monospace`;
