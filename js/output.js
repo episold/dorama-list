@@ -1,189 +1,429 @@
-// 排序與輸出畫面
-(() => {
-  const { $, SEASONS, titleHtml, titleText, leadHtml, timeKey } = window.App;
-  const cards = $("cards");
-  let style = "guide", format = "image", page = 0, previous = null, shotUrl = "";
-  const visible = () => !$("outputView").hidden;
+// 編輯排序、增刪、評價與輸出（SNS 圖片 / 純文字 / CSV）
+window.OutputView = (() => {
+  const { $, esc, displayTitle, timeKey, showToast, RATINGS, RATING_BY_ID } = window.App;
 
-  function renderCards() {
-    cards.innerHTML = window.App.list().map((d) => `<li class="card" data-id="${d.id}">
-      <span class="handle" aria-hidden="true">≡</span><span class="num"></span>
-      <div class="info"><div class="title">${titleHtml(d)}</div>${leadHtml(d)}<div class="meta">${d.y} ${SEASONS[d.s]}</div></div>
-      <span class="moves"><button type="button" data-move="-1" aria-label="上移">▲</button><button type="button" data-move="1" aria-label="下移">▼</button></span>
-      <button type="button" class="remove" aria-label="移除">✕</button></li>`).join("")
-      || `<li class="empty">還沒有勾選任何日劇。<br><a href="#">回去挑選</a></li>`;
-  }
+  let currentFormat = "image";
+  let currentTpl = "editorial";
+  let currentPage = 0;
+  let lastOrderBeforeSort = null;
+  let dragId = null;
 
-  const domOrder = () => [...cards.querySelectorAll(".card")].map((c) => c.dataset.id);
-
-  // 拖曳排序：滑鼠與觸控共用。移動的是鄰近卡片，被拖的卡片留在原節點
-  cards.addEventListener("pointerdown", (e) => {
-    const handle = e.target.closest(".handle");
-    if (!handle) return;
-    e.preventDefault();
-    const card = handle.closest(".card");
-    card.classList.add("dragging");
-    previous = null;
-    const move = (ev) => {
-      const middle = (el) => { const r = el.getBoundingClientRect(); return r.top + r.height / 2; };
-      while (card.previousElementSibling && ev.clientY < middle(card.previousElementSibling)) cards.insertBefore(card.previousElementSibling, card.nextElementSibling);
-      while (card.nextElementSibling && ev.clientY > middle(card.nextElementSibling)) cards.insertBefore(card.nextElementSibling, card);
-      if (ev.clientY < 70) window.scrollBy(0, -14);
-      else if (ev.clientY > window.innerHeight - 70) window.scrollBy(0, 14);
+  function getOpts() {
+    return {
+      heading: $("heading").value.trim() || "我的日劇清單",
+      subheading: $("subheading").value.trim(),
+      showRating: $("optShowRating").checked,
+      showLead: $("optShowLead").checked,
+      showOrig: $("optShowOrig").checked,
     };
-    const end = () => {
-      card.classList.remove("dragging");
-      window.removeEventListener("pointermove", move);
-      window.removeEventListener("pointerup", end);
-      window.removeEventListener("pointercancel", end);
-      window.App.setOrder(domOrder());
-    };
-    window.addEventListener("pointermove", move);
-    window.addEventListener("pointerup", end);
-    window.addEventListener("pointercancel", end);
-  });
-
-  cards.addEventListener("click", (e) => {
-    const card = e.target.closest(".card");
-    if (!card) return;
-    if (e.target.closest(".remove")) return window.App.remove([card.dataset.id]);
-    const step = Number(e.target.closest("[data-move]")?.dataset.move);
-    if (!step) return;
-    const ids = domOrder();
-    const i = ids.indexOf(card.dataset.id), j = i + step;
-    if (j < 0 || j >= ids.length) return;
-    [ids[i], ids[j]] = [ids[j], ids[i]];
-    window.App.setOrder(ids);
-  });
-
-  function sortByTime(direction) {
-    previous = window.App.list().map((d) => d.id);
-    const sorted = window.App.list().sort((a, b) => direction * timeKey(a).localeCompare(timeKey(b)));
-    window.App.setOrder(sorted.map((d) => d.id));
-    $("undo").hidden = false;
-  }
-  $("asc").addEventListener("click", () => sortByTime(1));
-  $("desc").addEventListener("click", () => sortByTime(-1));
-  $("undo").addEventListener("click", () => {
-    if (previous) window.App.setOrder(previous);
-    previous = null;
-    $("undo").hidden = true;
-  });
-
-  // 清空要按兩次，避免誤按
-  let armed = 0;
-  $("clear").addEventListener("click", (e) => {
-    const button = e.currentTarget;
-    const disarm = () => { clearTimeout(armed); armed = 0; button.textContent = "全部清空"; };
-    if (!armed) { button.textContent = "再按一次確定清空"; armed = setTimeout(disarm, 3000); return; }
-    disarm();
-    window.App.setOrder([]);
-  });
-
-  const heading = () => $("heading").value.trim() || "我看過的日劇";
-
-  function asText() {
-    const list = window.App.list();
-    return [`${heading()}（${list.length} 部）`, "",
-      ...list.map((d, i) => `${i + 1}. ${titleText(d)}${d.lead ? `｜主演：${d.lead}` : ""}｜${d.y} ${d.s}`)].join("\n");
   }
 
-  function asCsv() {
-    const cell = (v) => {
-      let s = String(v ?? "");
-      if (/^[=+\-@]/.test(s)) s = `'${s}`;
-      return `"${s.replace(/"/g, '""')}"`;
-    };
-    const rows = [["順序", "劇名中文", "劇名原文", "主演", "年份", "季節", "電視台", "時段", "類型", "首播日"],
-      ...window.App.list().map((d, i) => [i + 1, d.zh, d.t, d.lead, d.y, d.s, d.st, d.slot, d.type, d.date])];
-    return rows.map((r) => r.map(cell).join(",")).join("\r\n");
+  function renderEditCards() {
+    const items = window.App.list();
+    if (!items.length) {
+      $("editCards").innerHTML = `<li class="empty-state">尚未挑選任何日劇。可回上一頁勾選，或點上方「＋ 新增劇目到清單」。</li>`;
+      return;
+    }
+
+    $("editCards").innerHTML = items
+      .map((d, idx) => {
+        const meta = window.App.getMeta(d.id);
+        const sub = [
+          `${d.y || ""} ${d.s || ""}`.trim(),
+          d.st,
+          d.lead ? `主演：${d.lead}` : "",
+        ]
+          .filter(Boolean)
+          .join(" · ");
+
+        const pills = RATINGS.map((r) => {
+          const on = meta.rating === r.id;
+          return `<button type="button" class="rate-pill" data-rate="${r.id}" aria-pressed="${on}">${r.emoji} ${r.label}</button>`;
+        }).join("");
+
+        return (
+          `<li class="edit-card" draggable="true" data-id="${d.id}">` +
+            `<div class="drag-col">` +
+              `<span class="drag-handle" title="拖曳調整順序">≡</span>` +
+              `<span class="order-num">${idx + 1}</span>` +
+            `</div>` +
+            `<div class="card-main">` +
+              `<div class="card-top">` +
+                `<div>` +
+                  `<div class="card-title">${esc(displayTitle(d))}</div>` +
+                  `<div class="card-sub">${esc(sub)}</div>` +
+                `</div>` +
+                `<div class="card-moves">` +
+                  `<button type="button" class="icon-btn" data-move="up" aria-label="上移"${idx === 0 ? " disabled" : ""}>▲</button>` +
+                  `<button type="button" class="icon-btn" data-move="down" aria-label="下移"${idx === items.length - 1 ? " disabled" : ""}>▼</button>` +
+                  `<button type="button" class="icon-btn" data-del="1" aria-label="移除">✕</button>` +
+                `</div>` +
+              `</div>` +
+              `<div class="rating-bar">${pills}</div>` +
+              `<input type="text" class="note-input" data-note="1" maxlength="40" placeholder="自訂評價或短評（選填，例：必看、哭爆…）" value="${esc(meta.note || "")}">` +
+            `</div>` +
+          `</li>`
+        );
+      })
+      .join("");
   }
 
-  const toBlob = (el) => new Promise((done) => el.toBlob(done, "image/png"));
+  function buildText(items, opts) {
+    const lines = [opts.heading];
+    if (opts.subheading) lines.push(opts.subheading);
+    lines.push(`共 ${items.length} 部`, "");
 
-  async function renderImage() {
-    const list = window.App.list();
-    const total = list.length ? window.ListImage.pages(style, list) : 0;
-    page = Math.min(page, Math.max(total - 1, 0));
-    $("pageNo").textContent = total ? `第 ${page + 1}／${total} 張` : "清單是空的";
-    $("prev").disabled = page <= 0;
-    $("next").disabled = page >= total - 1;
-    $("savePng").disabled = $("saveAll").disabled = !total;
-    $("shot").hidden = !total;
-    if (!total) return;
-    const blob = await toBlob(window.ListImage.render(style, list, page, heading()));
-    URL.revokeObjectURL(shotUrl);
-    shotUrl = URL.createObjectURL(blob);
-    $("shot").src = shotUrl;
+    items.forEach((d, idx) => {
+      const meta = window.App.getMeta(d.id);
+      const r = meta.rating ? RATING_BY_ID[meta.rating] : null;
+      const title =
+        opts.showOrig && d.zh && d.t && d.zh !== d.t
+          ? `${d.zh}（${d.t}）`
+          : displayTitle(d);
+      const bits = [`${idx + 1}. ${title}`];
+      const tag = [d.y, d.s].filter(Boolean).join(" ");
+      if (tag) bits.push(`[${tag}]`);
+      if (opts.showLead && d.lead) bits.push(`主演：${d.lead}`);
+      if (opts.showRating && r) bits.push(`${r.emoji}${r.label}`);
+      if (opts.showRating && meta.note) bits.push(`— ${meta.note}`);
+      lines.push(bits.join(" "));
+    });
+    return lines.join("\n");
+  }
+
+  function csvCell(v) {
+    const s = String(v ?? "");
+    return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  }
+
+  function buildCsv(items) {
+    const header = ["順序", "年份", "季節", "劇名中文", "劇名原文", "主演", "電視台", "時段", "類型", "首播日", "評價", "短評"];
+    const rows = [header.map(csvCell).join(",")];
+    items.forEach((d, idx) => {
+      const meta = window.App.getMeta(d.id);
+      const r = meta.rating ? RATING_BY_ID[meta.rating] : null;
+      const ratingText = r ? `${r.emoji} ${r.label}` : "";
+      rows.push(
+        [
+          idx + 1,
+          d.y || "",
+          d.s || "",
+          d.zh || "",
+          d.t || "",
+          d.lead || "",
+          d.st || "",
+          d.slot || "",
+          d.type || "",
+          d.date || "",
+          ratingText,
+          meta.note || "",
+        ]
+          .map(csvCell)
+          .join(",")
+      );
+    });
+    return rows.join("\n");
   }
 
   function renderExport() {
-    $("imagePane").hidden = format !== "image";
-    $("textPane").hidden = format !== "text";
-    $("csvPane").hidden = format !== "csv";
-    if (format === "image") renderImage();
-    else if (format === "text") $("textOut").value = asText();
-    else $("csvOut").value = asCsv();
+    const items = window.App.list();
+    const opts = getOpts();
+
+    $("imagePane").hidden = currentFormat !== "image";
+    $("textPane").hidden = currentFormat !== "text";
+    $("csvPane").hidden = currentFormat !== "csv";
+
+    if (currentFormat === "image") {
+      const { canvas, pageIdx, pageCount } = window.SnsTemplates.renderPage(items, currentTpl, currentPage, opts);
+      currentPage = pageIdx;
+      $("shotImg").src = canvas.toDataURL("image/png");
+      $("pageInfo").textContent = `第 ${pageIdx + 1} / ${pageCount} 張`;
+      $("prevPage").disabled = pageIdx <= 0;
+      $("nextPage").disabled = pageIdx >= pageCount - 1;
+      $("saveAll").hidden = pageCount <= 1;
+    } else if (currentFormat === "text") {
+      $("textOut").value = buildText(items, opts);
+    } else {
+      $("csvOut").value = buildCsv(items);
+    }
   }
 
-  function download(name, blob) {
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = name;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
-  }
-
-  const segment = (id, key, apply) => $(id).addEventListener("click", (e) => {
-    const button = e.target.closest("button");
-    if (!button) return;
-    $(id).querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", b === button));
-    apply(button.dataset[key]);
+  function render() {
+    renderEditCards();
     renderExport();
-  });
-  segment("format", "format", (v) => { format = v; });
-  segment("styles", "style", (v) => { style = v; page = 0; });
-  $("prev").addEventListener("click", () => { page -= 1; renderImage(); });
-  $("next").addEventListener("click", () => { page += 1; renderImage(); });
-  let timer = 0;
-  $("heading").addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(renderExport, 250); });
-
-  async function savePage(n) {
-    const el = window.ListImage.render(style, window.App.list(), n, heading());
-    download(`我的日劇清單_${n + 1}.png`, await toBlob(el));
   }
-  $("savePng").addEventListener("click", () => savePage(page));
-  $("saveAll").addEventListener("click", async () => {
-    for (let n = 0; n < window.ListImage.pages(style, window.App.list()); n++) {
-      await savePage(n);
-      await new Promise((done) => setTimeout(done, 400));
+
+  function downloadBlob(blob, filename) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  async function copyToClipboard(text, okMsg) {
+    try {
+      await navigator.clipboard.writeText(text);
+      showToast(okMsg);
+    } catch {
+      const ta = currentFormat === "csv" ? $("csvOut") : $("textOut");
+      ta.select();
+      document.execCommand("copy");
+      showToast(okMsg);
+    }
+  }
+
+  // --- Event bindings: Edit Pane ---
+  $("editCards").addEventListener("click", (e) => {
+    const card = e.target.closest(".edit-card");
+    if (!card) return;
+    const id = card.dataset.id;
+
+    const rateBtn = e.target.closest("[data-rate]");
+    if (rateBtn) {
+      const rId = rateBtn.dataset.rate;
+      const cur = window.App.getMeta(id).rating;
+      window.App.setMeta(id, { rating: cur === rId ? "" : rId });
+      return;
+    }
+
+    if (e.target.closest("[data-del]")) {
+      window.App.remove([id]);
+      return;
+    }
+
+    const moveBtn = e.target.closest("[data-move]");
+    if (moveBtn) {
+      const ids = window.App.list().map((d) => d.id);
+      const i = ids.indexOf(id);
+      const j = moveBtn.dataset.move === "up" ? i - 1 : i + 1;
+      if (j >= 0 && j < ids.length) {
+        [ids[i], ids[j]] = [ids[j], ids[i]];
+        window.App.setOrder(ids);
+      }
     }
   });
-  $("txt").addEventListener("click", () => download("我的日劇清單.txt", new Blob([asText()], { type: "text/plain;charset=utf-8" })));
-  $("csv").addEventListener("click", () => download("我的日劇清單.csv", new Blob(["﻿" + asCsv()], { type: "text/csv;charset=utf-8" })));
-  $("copy").addEventListener("click", async (e) => {
-    const button = e.currentTarget;
-    try { await navigator.clipboard.writeText(asText()); button.textContent = "已複製"; }
-    catch { $("textOut").select(); button.textContent = "已選取，請手動複製"; }
-    setTimeout(() => { button.textContent = "複製文字"; }, 2000);
+
+  // Note input (debounced live export update without re-rendering cards & losing focus)
+  $("editCards").addEventListener("input", (e) => {
+    if (!e.target.matches("[data-note]")) return;
+    const id = e.target.closest(".edit-card")?.dataset.id;
+    if (!id) return;
+    clearTimeout(renderExport._t);
+    // Update state silently without rebuilding card DOM so caret stays intact
+    const cur = window.App.getMeta(id);
+    cur.note = e.target.value;
+    window.App.setMeta(id, { note: e.target.value });
   });
 
-  document.querySelector(".tabs").addEventListener("click", (e) => {
-    const tab = e.target.closest("button")?.dataset.tab;
-    if (!tab) return;
-    document.querySelector(".output").dataset.tab = tab;
-    document.querySelectorAll(".tabs button").forEach((b) => b.setAttribute("aria-selected", b.dataset.tab === tab));
+  // Drag & Drop sorting
+  $("editCards").addEventListener("dragstart", (e) => {
+    const card = e.target.closest(".edit-card");
+    if (!card) return;
+    dragId = card.dataset.id;
+    card.classList.add("dragging");
+    e.dataTransfer.effectAllowed = "move";
   });
 
-  function route() {
-    const out = location.hash === "#output";
-    $("outputView").hidden = !out;
-    $("pickView").hidden = out;
-    $("nav").textContent = out ? "← 回去挑選" : "整理與輸出 →";
-    $("nav").setAttribute("href", out ? "#" : "#output");
-    if (out) { renderCards(); renderExport(); window.scrollTo(0, 0); }
+  $("editCards").addEventListener("dragover", (e) => {
+    e.preventDefault();
+    const over = e.target.closest(".edit-card");
+    $("editCards").querySelectorAll(".drag-over").forEach((el) => el.classList.remove("drag-over"));
+    if (over && over.dataset.id !== dragId) over.classList.add("drag-over");
+  });
+
+  $("editCards").addEventListener("drop", (e) => {
+    e.preventDefault();
+    const target = e.target.closest(".edit-card");
+    $("editCards").querySelectorAll(".drag-over, .dragging").forEach((el) => el.classList.remove("drag-over", "dragging"));
+    if (!dragId || !target || target.dataset.id === dragId) return;
+    const ids = window.App.list().map((d) => d.id);
+    const from = ids.indexOf(dragId);
+    const to = ids.indexOf(target.dataset.id);
+    if (from < 0 || to < 0) return;
+    ids.splice(from, 1);
+    ids.splice(to, 0, dragId);
+    dragId = null;
+    window.App.setOrder(ids);
+  });
+
+  $("editCards").addEventListener("dragend", () => {
+    dragId = null;
+    $("editCards").querySelectorAll(".drag-over, .dragging").forEach((el) => el.classList.remove("drag-over", "dragging"));
+  });
+
+  // Touch drag-and-drop on mobile (.drag-handle)
+  let touchDragId = null;
+  $("editCards").addEventListener("touchstart", (e) => {
+    const handle = e.target.closest(".drag-handle");
+    if (!handle) return;
+    const card = handle.closest(".edit-card");
+    if (!card) return;
+    touchDragId = card.dataset.id;
+    card.classList.add("dragging");
+  }, { passive: true });
+
+  $("editCards").addEventListener("touchmove", (e) => {
+    if (!touchDragId) return;
+    e.preventDefault();
+    const t = e.touches[0];
+    const el = document.elementFromPoint(t.clientX, t.clientY);
+    const over = el?.closest?.(".edit-card");
+    $("editCards").querySelectorAll(".drag-over").forEach((c) => c.classList.remove("drag-over"));
+    if (over && over.dataset.id !== touchDragId) over.classList.add("drag-over");
+  }, { passive: false });
+
+  $("editCards").addEventListener("touchend", () => {
+    if (!touchDragId) return;
+    const target = $("editCards").querySelector(".edit-card.drag-over");
+    $("editCards").querySelectorAll(".drag-over, .dragging").forEach((el) => el.classList.remove("drag-over", "dragging"));
+    if (target && target.dataset.id !== touchDragId) {
+      const ids = window.App.list().map((d) => d.id);
+      const from = ids.indexOf(touchDragId);
+      const to = ids.indexOf(target.dataset.id);
+      if (from >= 0 && to >= 0) {
+        ids.splice(from, 1);
+        ids.splice(to, 0, touchDragId);
+        window.App.setOrder(ids);
+      }
+    }
+    touchDragId = null;
+  });
+
+  // Sort buttons
+  function applySort(cmp) {
+    const items = window.App.list();
+    lastOrderBeforeSort = items.map((d) => d.id);
+    $("undoSort").hidden = false;
+    items.sort(cmp);
+    window.App.setOrder(items.map((d) => d.id));
   }
-  window.addEventListener("hashchange", route);
-  window.App.onChange(() => { if (visible()) { renderCards(); renderExport(); } });
-  route();
+
+  $("sortAsc").addEventListener("click", () => applySort((a, b) => timeKey(a).localeCompare(timeKey(b))));
+  $("sortDesc").addEventListener("click", () => applySort((a, b) => timeKey(b).localeCompare(timeKey(a))));
+  $("sortRating").addEventListener("click", () =>
+    applySort((a, b) => {
+      const ra = RATING_BY_ID[window.App.getMeta(a.id).rating]?.rank ?? 99;
+      const rb = RATING_BY_ID[window.App.getMeta(b.id).rating]?.rank ?? 99;
+      return ra - rb || timeKey(b).localeCompare(timeKey(a));
+    })
+  );
+  $("undoSort").addEventListener("click", () => {
+    if (!lastOrderBeforeSort) return;
+    window.App.setOrder(lastOrderBeforeSort);
+    lastOrderBeforeSort = null;
+    $("undoSort").hidden = true;
+  });
+  $("clearAll").addEventListener("click", () => {
+    if (!window.App.list().length) return;
+    if (confirm("確定要清空所有已選日劇嗎？")) window.App.clearAll();
+  });
+
+  // Add custom drama
+  $("customForm").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const zh = $("cTitle").value.trim();
+    if (!zh) return;
+    window.App.addCustom({
+      zh,
+      orig: $("cOrig").value.trim(),
+      y: $("cYear").value,
+      s: $("cSeason").value,
+      lead: $("cLead").value.trim(),
+    });
+    e.target.reset();
+    $("cYear").value = "2026";
+    showToast(`已新增「${zh}」到清單`);
+  });
+
+  // --- Event bindings: Export Pane ---
+  $("formatSeg").addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-format]");
+    if (!btn) return;
+    currentFormat = btn.dataset.format;
+    $("formatSeg").querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(b === btn)));
+    renderExport();
+  });
+
+  $("templateSeg").addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-tpl]");
+    if (!btn) return;
+    currentTpl = btn.dataset.tpl;
+    currentPage = 0;
+    $("templateSeg").querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(b === btn)));
+    renderExport();
+  });
+
+  ["heading", "subheading"].forEach((id) => $(id).addEventListener("input", renderExport));
+  ["optShowRating", "optShowLead", "optShowOrig"].forEach((id) => $(id).addEventListener("change", () => {
+    currentPage = 0;
+    renderExport();
+  }));
+
+  $("prevPage").addEventListener("click", () => { currentPage--; renderExport(); });
+  $("nextPage").addEventListener("click", () => { currentPage++; renderExport(); });
+
+  $("saveOne").addEventListener("click", () => {
+    const items = window.App.list();
+    const opts = getOpts();
+    const { canvas, pageIdx, pageCount } = window.SnsTemplates.renderPage(items, currentTpl, currentPage, opts);
+    const suffix = pageCount > 1 ? `_${pageIdx + 1}` : "";
+    canvas.toBlob((blob) => {
+      if (blob) downloadBlob(blob, `${opts.heading}_${currentTpl}${suffix}.png`);
+    }, "image/png");
+  });
+
+  $("saveAll").addEventListener("click", async () => {
+    const items = window.App.list();
+    const opts = getOpts();
+    const pages = window.SnsTemplates.paginate(items, currentTpl, opts);
+    for (let i = 0; i < pages.length; i++) {
+      const { canvas } = window.SnsTemplates.renderPage(items, currentTpl, i, opts);
+      await new Promise((resolve) =>
+        canvas.toBlob((blob) => {
+          if (blob) downloadBlob(blob, `${opts.heading}_${currentTpl}_${i + 1}.png`);
+          setTimeout(resolve, 180);
+        }, "image/png")
+      );
+    }
+    showToast(`已開始下載全部 ${pages.length} 張圖片`);
+  });
+
+  $("copyText").addEventListener("click", () => copyToClipboard($("textOut").value, "已複製純文字到剪貼簿"));
+  $("downloadTxt").addEventListener("click", () => {
+    const opts = getOpts();
+    downloadBlob(new Blob([$("textOut").value], { type: "text/plain;charset=utf-8" }), `${opts.heading}.txt`);
+  });
+
+  $("copyCsv").addEventListener("click", () => copyToClipboard($("csvOut").value, "已複製 CSV 到剪貼簿"));
+  $("downloadCsv").addEventListener("click", () => {
+    const opts = getOpts();
+    downloadBlob(new Blob(["\uFEFF" + $("csvOut").value], { type: "text/csv;charset=utf-8" }), `${opts.heading}.csv`);
+  });
+
+  // Mobile tabs
+  document.querySelector(".mobile-tabs").addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-tab]");
+    if (!btn) return;
+    const tab = btn.dataset.tab;
+    document.querySelectorAll(".mobile-tabs button").forEach((b) => b.setAttribute("aria-selected", String(b === btn)));
+    document.querySelector(".output-grid").dataset.activeTab = tab;
+    if (tab === "export") renderExport();
+  });
+
+  // Re-render when state changes (preserve active note input focus!)
+  window.App.onChange(() => {
+    if (location.hash !== "#output") return;
+    const active = document.activeElement;
+    if (active && active.matches("[data-note]")) {
+      renderExport();
+    } else {
+      render();
+    }
+  });
+
+  return { render };
 })();

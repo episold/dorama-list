@@ -1,133 +1,410 @@
-// 挑選畫面與共用狀態
+// 主狀態管理、篩選器與挑選畫面
 (() => {
-  const ALL = window.DRAMAS;
-  const SEASONS = { 冬: "冬（1月期）", 春: "春（4月期）", 夏: "夏（7月期）", 秋: "秋（10月期）", 不分季: "不分季" };
-  const ORDER = ["冬", "春", "夏", "秋", "不分季"];
-  const STORE = "dorama-watched";
+  const STORE_KEY = "dorama-maker-v3";
+  const SEASON_LABELS = {
+    "冬": "冬（1月期）",
+    "春": "春（4月期）",
+    "夏": "夏（7月期）",
+    "秋": "秋（10月期）",
+    "不分季": "不分季（晨間／大河／夜間）",
+  };
+  const SEASON_ORDER = ["冬", "春", "夏", "秋", "不分季"];
+  const TYPE_ORDER = ["黃金檔", "深夜劇", "SP", "串流", "大河", "晨間", "夜間", "未分類"];
+  const DAY_ORDER = ["週一", "週二", "週三", "週四", "週五", "週六", "週日"];
+  const BAND_ORDER = ["19–21時", "22時台", "23時台", "深夜 (0–4時)", "白天 (4–18時)"];
+
+  const RATINGS = [
+    { id: "love", emoji: "💖", label: "超愛", rank: 1 },
+    { id: "good", emoji: "👍", label: "不錯", rank: 2 },
+    { id: "ok", emoji: "🙂", label: "還行", rank: 3 },
+    { id: "meh", emoji: "👎", label: "不推", rank: 4 },
+    { id: "drop", emoji: "💨", label: "已棄", rank: 5 },
+  ];
+  const RATING_BY_ID = Object.fromEntries(RATINGS.map((r) => [r.id, r]));
+
   const $ = (id) => document.getElementById(id);
-  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-  const norm = (s) => s.normalize("NFKC").toLowerCase().replace(/[\s・･]/g, "");
-  const timeKey = (d) => `${d.y}${ORDER.indexOf(d.s)}${d.date || "9999"}`;
+  const esc = (s) =>
+    String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const norm = (s) =>
+    String(s ?? "").normalize("NFKC").toLowerCase().replace(/[\s・･\-ー〜～]/g, "");
 
-  ALL.sort((a, b) => b.y - a.y || ORDER.indexOf(b.s) - ORDER.indexOf(a.s) || (a.date || "9999").localeCompare(b.date || "9999"));
-  ALL.forEach((d) => { d.key = norm([d.t, d.zh, d.lead, d.cast].join(" ")); });
-  const byId = new Map(ALL.map((d) => [d.id, d]));
-
-  // 已選清單：Set 保留加入順序，也就是預設的排列順序
-  let saved = [];
-  try { saved = JSON.parse(localStorage.getItem(STORE)) || []; } catch { saved = []; }
-  let picked = new Set(saved.filter((id) => byId.has(id)));
+  let allDramas = [];
+  let byId = new Map();
+  let shown = [];
   const listeners = [];
 
-  function commit() {
-    try { localStorage.setItem(STORE, JSON.stringify([...picked])); } catch { /* 無法儲存時仍可使用 */ }
+  // 持久化狀態：order(id 陣列)、meta({ [id]: { rating, note } })、custom({ [id]: dramaObj })
+  let state = { order: [], meta: {}, custom: {} };
+  try {
+    const raw = JSON.parse(localStorage.getItem(STORE_KEY) || "{}");
+    if (Array.isArray(raw.order)) state.order = raw.order;
+    if (raw.meta && typeof raw.meta === "object") state.meta = raw.meta;
+    if (raw.custom && typeof raw.custom === "object") state.custom = raw.custom;
+  } catch { /* ignore */ }
+
+  function saveState() {
+    try {
+      localStorage.setItem(STORE_KEY, JSON.stringify(state));
+    } catch { /* ignore */ }
     listeners.forEach((fn) => fn());
   }
 
-  // 劇名：中文譯名最大，括號接原文；沒有譯名時直接用原文
-  const titleHtml = (d) => d.zh ? `${esc(d.zh)} <span class="orig">（${esc(d.t)}）</span>` : esc(d.t);
-  const titleText = (d) => d.zh ? `${d.zh}（${d.t}）` : d.t;
-  const leadHtml = (d) => d.lead ? `<div class="lead"><i>主演</i>${esc(d.lead)}</div>` : "";
+  function showToast(msg) {
+    const el = $("toast");
+    el.textContent = msg;
+    el.classList.add("show");
+    clearTimeout(showToast._t);
+    showToast._t = setTimeout(() => el.classList.remove("show"), 2200);
+  }
 
-  window.App = {
-    SEASONS, $, esc, titleHtml, titleText, leadHtml, timeKey,
-    list: () => [...picked].map((id) => byId.get(id)),
-    add(ids) { ids.forEach((id) => picked.add(id)); commit(); },
-    remove(ids) { ids.forEach((id) => picked.delete(id)); commit(); },
-    setOrder(ids) { picked = new Set(ids); commit(); },
-    onChange(fn) { listeners.push(fn); },
+  function getDrama(id) {
+    return byId.get(id) || state.custom[id] || null;
+  }
+
+  function pickedList() {
+    return state.order.map((id) => getDrama(id)).filter(Boolean);
+  }
+
+  function displayTitle(d) {
+    return d.zh || d.t;
+  }
+
+  function timeKey(d) {
+    const si = SEASON_ORDER.indexOf(d.s);
+    return `${String(d.y || 0).padStart(4, "0")}${si < 0 ? 9 : si}${d.date || "9999-99-99"}`;
+  }
+
+  // Filter state
+  const filters = {
+    y: new Set(),
+    s: new Set(),
+    type: new Set(),
+    sg: new Set(),
+    day: new Set(),
+    band: new Set(),
   };
 
-  const filters = { y: new Set(), s: new Set(), type: new Set(), sg: new Set(), day: new Set(), band: new Set() };
-  let shown = [];
-  const uniq = (field) => [...new Set(ALL.map((d) => d[field]).filter(Boolean))];
-  const tally = (field, v) => ALL.filter((d) => d[field] === v).length;
-  const OPTIONS = {
-    y: uniq("y").sort((a, b) => b - a),
-    type: ["黃金檔", "深夜劇", "SP", "串流", "大河", "晨間", "夜間", "未分類"].filter((t) => ALL.some((d) => d.type === t)),
-    sg: uniq("sg").sort((a, b) => tally("sg", b) - tally("sg", a)),
-    s: [...ORDER],
-    day: [..."月火水木金土日"],
-    band: ["19–21時", "22時台", "23時台", "深夜 (0–4時)", "白天 (4–18時)"],
-  };
+  function rebuildIndex(items) {
+    allDramas = items.slice().sort(
+      (a, b) =>
+        b.y - a.y ||
+        SEASON_ORDER.indexOf(b.s) - SEASON_ORDER.indexOf(a.s) ||
+        (a.date || "9999").localeCompare(b.date || "9999") ||
+        a.t.localeCompare(b.t)
+    );
+    allDramas.forEach((d) => {
+      d._search = norm([d.zh, d.t, d.lead, d.cast, d.st].join(" "));
+    });
+    byId = new Map(allDramas.map((d) => [d.id, d]));
 
+    // 更新副標題年份範圍
+    const years = [...new Set(allDramas.map((d) => d.y).filter(Boolean))].sort((a, b) => a - b);
+    const range = years.length > 1 ? `${years[0]}–${years[years.length - 1]}` : (years[0] || "");
+    $("subtitle").textContent = `${range ? range + " · " : ""}共 ${allDramas.length} 部日劇 · 勾選看過的作品，自由排序、寫評價並輸出 SNS 圖／文字／CSV`;
+
+    buildFilterUI();
+    renderList();
+    renderSidebar();
+  }
+
+  function buildFilterUI() {
+    const uniq = (field) => [...new Set(allDramas.map((d) => d[field]).filter(Boolean))];
+    const tally = (field, v) => allDramas.filter((d) => d[field] === v).length;
+
+    const options = {
+      y: uniq("y").sort((a, b) => b - a),
+      s: SEASON_ORDER.filter((s) => allDramas.some((d) => d.s === s)),
+      type: TYPE_ORDER.filter((t) => allDramas.some((d) => d.type === t)),
+      sg: uniq("sg").sort((a, b) => tally("sg", b) - tally("sg", a)),
+      day: DAY_ORDER.filter((day) => allDramas.some((d) => d.day === day)),
+      band: BAND_ORDER.filter((b) => allDramas.some((d) => d.band === b)),
+    };
+
+    document.querySelectorAll(".chips").forEach((box) => {
+      const name = box.dataset.filter;
+      box.innerHTML = options[name]
+        .map((v) => {
+          const val = name === "y" ? Number(v) : v;
+          const on = filters[name].has(val);
+          return `<button type="button" aria-pressed="${on}" data-value="${esc(v)}">${esc(v)}</button>`;
+        })
+        .join("");
+    });
+
+    document.querySelectorAll(".selects select").forEach((sel) => {
+      const name = sel.dataset.filter;
+      const cur = [...filters[name]][0] || "";
+      sel.innerHTML =
+        `<option value="">全部</option>` +
+        options[name].map((v) => `<option value="${esc(v)}"${cur === v ? " selected" : ""}>${esc(v)}</option>`).join("");
+    });
+  }
+
+  function updateFilterToggleBadge() {
+    const activeCount = Object.values(filters).reduce((acc, s) => acc + s.size, 0);
+    $("filterToggle").textContent = activeCount ? `篩選條件 (${activeCount})` : "篩選條件";
+  }
+
+  function renderList() {
+    updateFilterToggleBadge();
+    const words = $("q").value.split(/\s+/).map(norm).filter(Boolean);
+    shown = allDramas.filter(
+      (d) =>
+        Object.entries(filters).every(([k, set]) => !set.size || set.has(d[k])) &&
+        words.every((w) => d._search.includes(w))
+    );
+
+    const pickedSet = new Set(state.order);
+    let lastGroup = "";
+    const html = [];
+
+    for (const d of shown) {
+      const group = `${d.y} ${SEASON_LABELS[d.s] || d.s}`;
+      if (group !== lastGroup) {
+        html.push(`<li class="group-head">${esc(group)}</li>`);
+        lastGroup = group;
+      }
+      const checked = pickedSet.has(d.id);
+      const origHtml = d.zh && d.t && d.zh !== d.t ? `<span class="orig">${esc(d.t)}</span>` : "";
+      const castText = d.lead
+        ? `<div class="drama-cast"><span class="lead-tag">主演</span>${esc(d.lead)}</div>`
+        : d.cast
+        ? `<div class="drama-cast"><span class="lead-tag">出演</span>${esc(d.cast.split("、").slice(0, 4).join("、"))}</div>`
+        : "";
+      const tempBadge = d.zt ? `<span class="tag temp">暫譯</span>` : "";
+      const metaParts = [d.st, d.slot, d.date ? `${d.date} 開播` : ""].filter(Boolean).map(esc).join(" · ");
+
+      html.push(
+        `<li><label class="drama-item${checked ? " picked-row" : ""}">` +
+          `<input type="checkbox" data-id="${d.id}"${checked ? " checked" : ""}>` +
+          `<div class="drama-info">` +
+            `<div class="drama-title">${esc(displayTitle(d))}${origHtml}</div>` +
+            castText +
+            `<div class="drama-meta"><span class="tag">${esc(d.type)}</span>${tempBadge}<span>${metaParts}</span></div>` +
+          `</div>` +
+        `</label></li>`
+      );
+    }
+
+    $("dramaList").innerHTML = html.join("") || `<li class="empty-state">沒有符合條件的日劇，試著放寬篩選條件看看。</li>`;
+    $("count").textContent = `符合 ${shown.length} 部 ／ 共 ${allDramas.length} 部`;
+  }
+
+  function renderSidebar() {
+    const items = pickedList();
+    document.querySelectorAll(".picked").forEach((el) => {
+      el.textContent = items.length;
+    });
+
+    if (!items.length) {
+      $("sidebarList").innerHTML = `<p class="hint">從左邊勾選你看過的日劇，就會出現在這裡。</p>`;
+    } else {
+      $("sidebarList").innerHTML = items
+        .map((d) => {
+          const m = state.meta[d.id] || {};
+          const rObj = m.rating ? RATING_BY_ID[m.rating] : null;
+          const rStr = rObj ? ` · ${rObj.emoji}${rObj.label}` : "";
+          return (
+            `<div class="side-row">` +
+              `<div class="side-row-text">` +
+                `<div class="side-row-title">${esc(displayTitle(d))}</div>` +
+                `<div class="side-row-sub">${d.y} ${esc(d.s)}${d.lead ? " · " + esc(d.lead) : ""}${esc(rStr)}</div>` +
+              `</div>` +
+              `<button type="button" class="icon-btn" data-remove="${d.id}" aria-label="移除 ${esc(displayTitle(d))}">✕</button>` +
+            `</div>`
+          );
+        })
+        .join("");
+    }
+
+    // 同步左側 checkbox 樣式
+    const pickedSet = new Set(state.order);
+    $("dramaList").querySelectorAll('input[type="checkbox"]').forEach((box) => {
+      const on = pickedSet.has(box.dataset.id);
+      box.checked = on;
+      box.closest(".drama-item")?.classList.toggle("picked-row", on);
+    });
+  }
+
+  // Navigation between Pick & Output views
+  function syncView() {
+    const isOutput = location.hash === "#output";
+    $("pickView").hidden = isOutput;
+    $("outputView").hidden = !isOutput;
+    const nav = $("navBtn");
+    if (isOutput) {
+      nav.innerHTML = `← 回去挑日劇`;
+      nav.className = "btn ghost";
+    } else {
+      nav.innerHTML = `整理與輸出 <span class="badge picked">${pickedList().length}</span> →`;
+      nav.className = "btn primary";
+    }
+    if (isOutput && window.OutputView) window.OutputView.render();
+  }
+
+  // Event bindings
   document.querySelectorAll(".chips").forEach((box) => {
-    const name = box.dataset.filter;
-    box.innerHTML = OPTIONS[name].map((v) => `<button type="button" aria-pressed="false" data-value="${esc(v)}">${esc(v)}</button>`).join("");
     box.addEventListener("click", (e) => {
       const btn = e.target.closest("button");
       if (!btn) return;
-      const value = name === "y" ? Number(btn.dataset.value) : btn.dataset.value;
-      const on = !filters[name].has(value);
-      on ? filters[name].add(value) : filters[name].delete(value);
-      btn.setAttribute("aria-pressed", on);
+      const name = box.dataset.filter;
+      const val = name === "y" ? Number(btn.dataset.value) : btn.dataset.value;
+      const on = !filters[name].has(val);
+      on ? filters[name].add(val) : filters[name].delete(val);
+      btn.setAttribute("aria-pressed", String(on));
       renderList();
     });
   });
 
-  document.querySelectorAll("select").forEach((sel) => {
-    const name = sel.dataset.filter;
-    sel.innerHTML = `<option value="">全部</option>` + OPTIONS[name].map((v) => `<option>${esc(v)}</option>`).join("");
+  document.querySelectorAll(".selects select").forEach((sel) => {
     sel.addEventListener("change", () => {
+      const name = sel.dataset.filter;
       filters[name] = new Set(sel.value ? [sel.value] : []);
       renderList();
     });
   });
 
-  function renderList() {
-    const words = $("q").value.split(/\s+/).map(norm).filter(Boolean);
-    shown = ALL.filter((d) =>
-      Object.entries(filters).every(([k, set]) => !set.size || set.has(d[k])) && words.every((w) => d.key.includes(w)));
-    let last = "";
-    const html = [];
-    for (const d of shown) {
-      const group = `${d.y} ${SEASONS[d.s]}`;
-      if (group !== last) { html.push(`<li class="group">${group}</li>`); last = group; }
-      const cast = !d.lead && d.cast ? `<div class="cast">出演：${esc(d.cast.split("、").slice(0, 4).join("、"))}</div>` : "";
-      const where = [d.st, d.slot, d.date && `${d.date} 開播`].filter(Boolean).map(esc).join(" · ");
-      html.push(`<li><label class="item"><input type="checkbox" data-id="${d.id}"${picked.has(d.id) ? " checked" : ""}>
-        <div class="info"><div class="title">${titleHtml(d)}</div>${leadHtml(d)}${cast}
-        <div class="meta"><span class="tag">${esc(d.type)}</span>${where}</div></div></label></li>`);
-    }
-    $("list").innerHTML = html.join("") || `<li class="empty">沒有符合的作品</li>`;
-    $("count").textContent = `符合 ${shown.length} 部／全部 ${ALL.length} 部`;
-  }
+  $("q").addEventListener("input", renderList);
 
-  function renderPicked() {
-    const list = window.App.list();
-    document.querySelectorAll(".picked").forEach((el) => { el.textContent = list.length; });
-    $("preview").innerHTML = list.map((d) =>
-      `<div class="row1"><span>${titleHtml(d)}<small>${d.y} ${d.s}${d.lead ? " · " + esc(d.lead) : ""}</small></span>
-       <button type="button" data-id="${d.id}" aria-label="移除 ${esc(d.t)}">✕</button></div>`).join("")
-      || `<p class="hint">左邊勾選後會出現在這裡。</p>`;
-    document.querySelectorAll("#list input").forEach((box) => { box.checked = picked.has(box.dataset.id); });
-  }
+  $("filterToggle").addEventListener("click", (e) => {
+    const open = document.querySelector(".filter-card").classList.toggle("open");
+    e.currentTarget.setAttribute("aria-expanded", String(open));
+  });
 
-  $("list").addEventListener("change", (e) => {
-    const id = e.target.dataset.id;
-    e.target.checked ? window.App.add([id]) : window.App.remove([id]);
-  });
-  $("preview").addEventListener("click", (e) => {
-    const btn = e.target.closest("button");
-    if (btn) window.App.remove([btn.dataset.id]);
-  });
-  $("checkAll").addEventListener("click", () => window.App.add(shown.map((d) => d.id)));
-  $("uncheckAll").addEventListener("click", () => window.App.remove(shown.map((d) => d.id)));
-  $("toggle").addEventListener("click", (e) => {
-    const open = document.querySelector(".filters").classList.toggle("open");
-    e.currentTarget.setAttribute("aria-expanded", open);
-  });
-  $("reset").addEventListener("click", () => {
-    Object.values(filters).forEach((set) => set.clear());
-    document.querySelectorAll(".chips button").forEach((b) => b.setAttribute("aria-pressed", "false"));
-    document.querySelectorAll("select").forEach((s) => { s.value = ""; });
+  $("resetFilters").addEventListener("click", () => {
     $("q").value = "";
+    Object.values(filters).forEach((s) => s.clear());
+    buildFilterUI();
     renderList();
   });
-  let timer = 0;
-  $("q").addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(renderList, 150); });
 
-  window.App.onChange(renderPicked);
-  renderList();
-  renderPicked();
+  $("dramaList").addEventListener("change", (e) => {
+    if (e.target.type !== "checkbox") return;
+    const id = e.target.dataset.id;
+    if (e.target.checked) window.App.add([id]);
+    else window.App.remove([id]);
+  });
+
+  $("sidebarList").addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-remove]");
+    if (btn) window.App.remove([btn.dataset.remove]);
+  });
+
+  $("checkAll").addEventListener("click", () => window.App.add(shown.map((d) => d.id)));
+  $("uncheckAll").addEventListener("click", () => window.App.remove(shown.map((d) => d.id)));
+
+  $("navBtn").addEventListener("click", () => {
+    location.hash = location.hash === "#output" ? "" : "#output";
+  });
+  $("goOutputSide").addEventListener("click", () => { location.hash = "#output"; });
+  $("goOutputDock").addEventListener("click", () => { location.hash = "#output"; });
+  window.addEventListener("hashchange", syncView);
+
+  // Manual CSV upload (merges into current list)
+  $("csvUpload").addEventListener("change", async (e) => {
+    const files = [...(e.target.files || [])];
+    if (!files.length) return;
+    const merged = [...allDramas];
+    const seen = new Set(merged.map((d) => d.id));
+    let added = 0;
+    for (const file of files) {
+      const text = await file.text();
+      const parsed = window.DataLoader.parseRecordsFromCsvText(text);
+      for (const item of parsed) {
+        if (!seen.has(item.id)) {
+          seen.add(item.id);
+          merged.push(item);
+          added++;
+        }
+      }
+    }
+    rebuildIndex(merged);
+    showToast(`已載入 ${files.length} 個 CSV（新增 ${added} 部）`);
+    e.target.value = "";
+  });
+
+  // Public API for output.js & templates.js
+  window.App = {
+    RATINGS,
+    RATING_BY_ID,
+    SEASON_ORDER,
+    $,
+    esc,
+    displayTitle,
+    timeKey,
+    showToast,
+    list: pickedList,
+    getMeta(id) {
+      return state.meta[id] || { rating: "", note: "" };
+    },
+    setMeta(id, patch) {
+      state.meta[id] = { ...(state.meta[id] || { rating: "", note: "" }), ...patch };
+      saveState();
+    },
+    add(ids) {
+      const set = new Set(state.order);
+      for (const id of ids) {
+        if (!set.has(id)) {
+          state.order.push(id);
+          set.add(id);
+        }
+      }
+      saveState();
+    },
+    remove(ids) {
+      const drop = new Set(ids);
+      state.order = state.order.filter((id) => !drop.has(id));
+      saveState();
+    },
+    setOrder(ids) {
+      state.order = [...ids];
+      saveState();
+    },
+    clearAll() {
+      state.order = [];
+      saveState();
+    },
+    addCustom({ zh, orig, y, s, lead }) {
+      const id = "custom_" + Date.now().toString(36);
+      state.custom[id] = {
+        id,
+        y: Number(y) || new Date().getFullYear(),
+        s: s || "不分季",
+        t: orig || zh,
+        zh,
+        zhSrc: "自訂",
+        zt: false,
+        lead: lead || "",
+        cast: lead || "",
+        st: "",
+        sg: "",
+        slot: "",
+        day: "",
+        band: "",
+        type: "自訂",
+        date: "",
+        url: "",
+      };
+      state.order.push(id);
+      saveState();
+      return id;
+    },
+    onChange(fn) {
+      listeners.push(fn);
+    },
+  };
+
+  window.App.onChange(renderSidebar);
+
+  // Boot
+  (async () => {
+    const { items, mode, loadedFiles } = await window.DataLoader.loadAll();
+    rebuildIndex(items);
+    syncView();
+    if (!items.length) {
+      showToast("尚未載入資料，可點右上角「＋ 載入 CSV」匯入");
+    } else if (mode === "direct-csv") {
+      console.info("Loaded CSV directly:", loadedFiles);
+    }
+  })();
 })();
