@@ -138,15 +138,20 @@ window.DataLoader = (() => {
   }
 
   function normalizeRecord(r) {
-    const y = parseInt(r["年份"], 10) || 0;
+    let y = parseInt(r["年份"], 10) || 0;
     const orig = r["劇名原文"] || "";
     const zh = r["劇名中文"] || "";
     const slot = r["時段"] || "";
     const { day, band } = parseSlot(slot);
     const s = ["冬", "春", "夏", "秋", "不分季"].includes(r["季節"]) ? r["季節"] : "不分季";
+    const date = r["首播日"] || "";
+    const decMatch = date.match(/^(\d{4})-12-/);
+    if (s === "冬" && decMatch && y === parseInt(decMatch[1], 10)) {
+      y += 1;
+    }
     const type = r["類型"] || "未分類";
     return {
-      id: hashId(`${y}|${orig}|${r["首播日"] || ""}`),
+      id: hashId(`${y}|${orig}|${date}`),
       y,
       s,
       t: orig,
@@ -161,7 +166,7 @@ window.DataLoader = (() => {
       day,
       band,
       type,
-      date: r["首播日"] || "",
+      date,
       url: (r["來源連結"] || "").split("|")[0].trim(),
     };
   }

@@ -317,6 +317,16 @@
   $("checkAll").addEventListener("click", () => window.App.add(shown.map((d) => d.id)));
   $("uncheckAll").addEventListener("click", () => window.App.remove(shown.map((d) => d.id)));
 
+  $("brandLink").addEventListener("click", (e) => {
+    e.preventDefault();
+    if (location.hash) {
+      location.hash = "";
+    } else {
+      syncView();
+    }
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  });
+
   $("navBtn").addEventListener("click", () => {
     location.hash = location.hash === "#output" ? "" : "#output";
   });
