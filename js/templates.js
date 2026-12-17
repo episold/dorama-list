@@ -90,7 +90,7 @@ window.SnsTemplates = (() => {
   }
 
   function perPageFor(tpl, opts) {
-    if (tpl === "compact_dark") return opts.showOrig ? 18 : 22;
+    if (tpl === "compact_dark") return opts.showOrig ? 16 : 20;
     if (tpl === "compact_grid") return opts.showOrig ? 14 : 16;
     if (tpl === "compact_list") return opts.showOrig ? 12 : 14;
     if (tpl === "ticket") return opts.showOrig ? 6 : 7;
@@ -152,9 +152,9 @@ window.SnsTemplates = (() => {
     ctx.fillRect(padX, ruleY + 8, W - padX * 2, 1);
 
     // Items
-    const listTop = ruleY + 34;
-    const listBottom = H - 110;
-    const rowH = Math.min(126, (listBottom - listTop) / Math.max(pageItems.length, 1));
+    const listTop = ruleY + 26;
+    const listBottom = H - 102;
+    const rowH = Math.min(132, (listBottom - listTop) / Math.max(pageItems.length, 1));
 
     if (!pageItems.length) {
       ctx.fillStyle = "#8C867B";
@@ -168,42 +168,47 @@ window.SnsTemplates = (() => {
       const meta = window.App.getMeta(item.id);
       const tags = opts.showRating ? getMetaTags(meta) : [];
       const note = opts.showRating && meta.note ? meta.note.trim() : "";
+      const hasOrig = Boolean(opts.showOrig && item.zh && item.t && item.zh !== item.t);
+
+      // Vertically center the row content block inside rowH
+      const blockH = hasOrig ? 96 : 70;
+      const topBase = y + Math.round((rowH - 12 - blockH) / 2) + 32;
 
       // Number column
       ctx.fillStyle = "#C83E2B";
-      ctx.font = `700 30px ${SERIF}`;
-      ctx.fillText(num, padX, y + 36);
+      ctx.font = `700 36px ${SERIF}`;
+      ctx.fillText(num, padX, topBase);
 
       // Right rating pills
       const badgeW = drawTagPills(ctx, tags, {
         rightX: W - padX,
-        topY: y + 8,
-        h: 36,
-        fontSize: tags.length > 1 ? 19 : 21,
-        padX: tags.length > 1 ? 11 : 15,
+        topY: topBase - 32,
+        h: 42,
+        fontSize: tags.length > 1 ? 22 : 25,
+        padX: tags.length > 1 ? 13 : 16,
         gap: 8,
-        maxW: 420,
+        maxW: 440,
       });
 
       // Main title
-      const textX = padX + 64;
+      const textX = padX + 68;
       const maxTitleW = W - padX - textX - (badgeW ? badgeW + 18 : 0);
       ctx.fillStyle = "#1B1A18";
-      ctx.font = `700 31px ${FONT}`;
-      ctx.fillText(truncate(ctx, window.App.displayTitle(item), maxTitleW), textX, y + 36);
+      ctx.font = `700 38px ${FONT}`;
+      ctx.fillText(truncate(ctx, window.App.displayTitle(item), maxTitleW), textX, topBase);
 
       // Optional original title
-      let curY = y + 66;
-      if (opts.showOrig && item.zh && item.t && item.zh !== item.t) {
+      let curY = topBase + 36;
+      if (hasOrig) {
         ctx.fillStyle = "#8A8479";
-        ctx.font = `400 20px ${FONT}`;
-        ctx.fillText(truncate(ctx, item.t, W - padX - textX), textX, curY);
-        curY += 26;
+        ctx.font = `400 24px ${FONT}`;
+        ctx.fillText(truncate(ctx, item.t, W - padX - textX), textX, curY - 4);
+        curY += 30;
       }
 
       // Metadata line
       ctx.fillStyle = "#5F5A52";
-      ctx.font = `500 21px ${FONT}`;
+      ctx.font = `500 26px ${FONT}`;
       const metaLine = formatItemMeta(item, opts) + (note ? `  ｜  「${note}」` : "");
       ctx.fillText(truncate(ctx, metaLine, W - padX - textX), textX, curY);
 
@@ -212,8 +217,8 @@ window.SnsTemplates = (() => {
         ctx.strokeStyle = "#E6DFD3";
         ctx.lineWidth = 1.5;
         ctx.beginPath();
-        ctx.moveTo(padX, y + rowH - 12);
-        ctx.lineTo(W - padX, y + rowH - 12);
+        ctx.moveTo(padX, y + rowH - 8);
+        ctx.lineTo(W - padX, y + rowH - 8);
         ctx.stroke();
       }
     });
@@ -319,9 +324,9 @@ window.SnsTemplates = (() => {
       ctx.fillRect(padX + 52, y, 14, cardH);
 
       ctx.fillStyle = "#FBF8F1";
-      ctx.font = `700 26px monospace`;
+      ctx.font = `700 30px monospace`;
       const nw = ctx.measureText(num).width;
-      ctx.fillText(num, padX + (66 - nw) / 2, y + cardH / 2 + 9);
+      ctx.fillText(num, padX + (66 - nw) / 2, y + cardH / 2 + 10);
 
       // Stamp ratings on right
       let stampSpace = 0;
@@ -330,8 +335,8 @@ window.SnsTemplates = (() => {
         const r = window.App.RATING_BY_ID[id];
         const badge = `${r.emoji} ${r.label}`;
         ctx.save();
-        ctx.font = `700 21px ${FONT}`;
-        const bw = ctx.measureText(badge).width + 28;
+        ctx.font = `700 25px ${FONT}`;
+        const bw = ctx.measureText(badge).width + 30;
         stampSpace = bw + 20;
         const cx = W - padX - 18 - bw / 2;
         const cy = y + cardH / 2;
@@ -339,52 +344,61 @@ window.SnsTemplates = (() => {
         ctx.rotate(-0.07);
         const rc = RATING_COLORS[id] || RATING_COLORS.ok;
         ctx.fillStyle = rc.bg;
-        roundRect(ctx, -bw / 2, -21, bw, 42, 8);
+        roundRect(ctx, -bw / 2, -24, bw, 48, 9);
         ctx.fill();
         ctx.strokeStyle = rc.fg;
         ctx.lineWidth = 2;
         ctx.stroke();
         ctx.fillStyle = rc.fg;
-        ctx.fillText(badge, -bw / 2 + 14, 8);
+        ctx.fillText(badge, -bw / 2 + 15, 9);
         ctx.restore();
       } else if (tags.length > 1) {
         const usedW = drawTagPills(ctx, tags, {
           rightX: W - padX - 16,
           topY: y + 16,
-          h: 34,
-          fontSize: 18,
-          padX: 10,
+          h: 38,
+          fontSize: 21,
+          padX: 11,
           gap: 7,
           border: true,
-          maxW: 340,
+          maxW: 360,
         });
         stampSpace = usedW + 16;
       }
 
       const cx = padX + 86;
       const maxW = W - padX - 20 - cx - stampSpace;
-      const topOffset = opts.showOrig && item.zh && item.t && item.zh !== item.t ? 34 : 44;
+      const hasOrig = Boolean(opts.showOrig && item.zh && item.t && item.zh !== item.t);
+
+      // Dynamically center lines inside ticket card
+      const gaps = [];
+      if (hasOrig) gaps.push(29);
+      gaps.push(hasOrig ? 31 : 35); // meta
+      if (note) gaps.push(31);
+      const totalStack = 31 + gaps.reduce((a, b) => a + b, 0);
+      let lineY = y + Math.round((cardH - totalStack) / 2) + 30;
 
       ctx.fillStyle = "#1E293B";
-      ctx.font = `700 29px ${FONT}`;
-      ctx.fillText(truncate(ctx, window.App.displayTitle(item), maxW), cx, y + topOffset);
+      ctx.font = `700 35px ${FONT}`;
+      ctx.fillText(truncate(ctx, window.App.displayTitle(item), maxW), cx, lineY);
 
-      let lineY = y + topOffset + 32;
-      if (opts.showOrig && item.zh && item.t && item.zh !== item.t) {
+      if (hasOrig) {
+        lineY += 29;
         ctx.fillStyle = "#7C7262";
-        ctx.font = `400 19px ${FONT}`;
-        ctx.fillText(truncate(ctx, item.t, maxW), cx, lineY - 4);
-        lineY += 26;
+        ctx.font = `400 22px ${FONT}`;
+        ctx.fillText(truncate(ctx, item.t, maxW), cx, lineY);
       }
 
+      lineY += hasOrig ? 31 : 35;
       ctx.fillStyle = "#5B5347";
-      ctx.font = `500 20px ${FONT}`;
+      ctx.font = `500 25px ${FONT}`;
       ctx.fillText(truncate(ctx, formatItemMeta(item, opts), maxW), cx, lineY);
 
       if (note) {
+        lineY += 31;
         ctx.fillStyle = "#B87D2B";
-        ctx.font = `600 20px ${FONT}`;
-        ctx.fillText(truncate(ctx, `✎ ${note}`, maxW), cx, Math.min(y + cardH - 14, lineY + 28));
+        ctx.font = `600 24px ${FONT}`;
+        ctx.fillText(truncate(ctx, `✎ ${note}`, maxW), cx, lineY);
       }
     });
 
@@ -476,46 +490,55 @@ window.SnsTemplates = (() => {
       ctx.lineWidth = 1.5;
       ctx.stroke();
 
+      const hasOrig = Boolean(opts.showOrig && item.zh && item.t && item.zh !== item.t);
+      const gaps = [];
+      if (hasOrig) gaps.push(29);
+      gaps.push(hasOrig ? 31 : 36); // meta
+      if (note) gaps.push(31);
+      const totalStack = 32 + gaps.reduce((a, b) => a + b, 0);
+      let curY = y + Math.round((cardH - totalStack) / 2) + 31;
+
       // Number glow
       ctx.fillStyle = "#F2C94C";
-      ctx.font = `800 30px ${FONT}`;
-      ctx.fillText(num, padX + 24, y + 48);
+      ctx.font = `800 35px ${FONT}`;
+      ctx.fillText(num, padX + 24, curY);
 
       // Right rating pills
       const badgeW = drawTagPills(ctx, tags, {
         rightX: W - padX - 22,
-        topY: y + 18,
-        h: 36,
-        fontSize: tags.length > 1 ? 18 : 20,
-        padX: tags.length > 1 ? 11 : 14,
+        topY: curY - 31,
+        h: 40,
+        fontSize: tags.length > 1 ? 21 : 24,
+        padX: tags.length > 1 ? 12 : 15,
         gap: 8,
         dark: true,
-        maxW: 380,
+        maxW: 410,
       });
 
-      const tx = padX + 82;
+      const tx = padX + 86;
       const maxTitleW = W - padX - 24 - tx - (badgeW ? badgeW + 16 : 0);
 
       ctx.fillStyle = "#F8FAFC";
-      ctx.font = `700 30px ${FONT}`;
-      ctx.fillText(truncate(ctx, window.App.displayTitle(item), maxTitleW), tx, y + 46);
+      ctx.font = `700 36px ${FONT}`;
+      ctx.fillText(truncate(ctx, window.App.displayTitle(item), maxTitleW), tx, curY);
 
-      let curY = y + 78;
-      if (opts.showOrig && item.zh && item.t && item.zh !== item.t) {
+      if (hasOrig) {
+        curY += 29;
         ctx.fillStyle = "#94A3B8";
-        ctx.font = `400 19px ${FONT}`;
-        ctx.fillText(truncate(ctx, item.t, W - padX - 24 - tx), tx, curY - 2);
-        curY += 26;
+        ctx.font = `400 22px ${FONT}`;
+        ctx.fillText(truncate(ctx, item.t, W - padX - 24 - tx), tx, curY);
       }
 
+      curY += hasOrig ? 31 : 36;
       ctx.fillStyle = "#CBD5E1";
-      ctx.font = `500 20px ${FONT}`;
+      ctx.font = `500 25px ${FONT}`;
       ctx.fillText(truncate(ctx, formatItemMeta(item, opts), W - padX - 24 - tx), tx, curY);
 
       if (note) {
+        curY += 31;
         ctx.fillStyle = "#7DD3FC";
-        ctx.font = `600 20px ${FONT}`;
-        ctx.fillText(truncate(ctx, `“${note}”`, W - padX - 24 - tx), tx, Math.min(y + cardH - 14, curY + 28));
+        ctx.font = `600 24px ${FONT}`;
+        ctx.fillText(truncate(ctx, `“${note}”`, W - padX - 24 - tx), tx, curY);
       }
     });
 
@@ -609,57 +632,57 @@ window.SnsTemplates = (() => {
       const subText = subParts.join(" · ");
 
       // Compute exact vertical stack height so card has balanced padding
-      const gaps = [32]; // top-meta -> title
-      if (hasOrig) gaps.push(22);
-      if (subText) gaps.push(25);
-      if (note) gaps.push(23);
-      const totalStack = 18 + gaps.reduce((a, b) => a + b, 0);
-      let curY = y + Math.round((cardH - totalStack) / 2) + 17;
+      const gaps = [36]; // top-meta -> title
+      if (hasOrig) gaps.push(25);
+      if (subText) gaps.push(30);
+      if (note) gaps.push(27);
+      const totalStack = 22 + gaps.reduce((a, b) => a + b, 0);
+      let curY = y + Math.round((cardH - totalStack) / 2) + 21;
 
       // Row 1: Number + Year/Season + Rating pills
       ctx.fillStyle = "#C83E2B";
-      ctx.font = `800 19px ${FONT}`;
+      ctx.font = `800 23px ${FONT}`;
       ctx.fillText(num, innerX, curY);
 
       const ys = `${item.y || ""} ${item.s || ""}`.trim();
       ctx.fillStyle = "#64748B";
-      ctx.font = `600 17px ${FONT}`;
-      ctx.fillText(ys, innerX + 32, curY - 1);
+      ctx.font = `600 21px ${FONT}`;
+      ctx.fillText(ys, innerX + 36, curY - 1);
 
       drawTagPills(ctx, tags, {
         rightX: x + cardW - 12,
-        topY: curY - 19,
-        h: 25,
-        fontSize: tags.length > 1 ? 14 : 15,
-        padX: tags.length > 1 ? 7 : 9,
+        topY: curY - 23,
+        h: 30,
+        fontSize: tags.length > 1 ? 16 : 19,
+        padX: tags.length > 1 ? 8 : 11,
         gap: 5,
-        maxW: cardW - 155,
+        maxW: cardW - 165,
       });
 
       // Row 2: Drama title
-      curY += 32;
+      curY += 36;
       ctx.fillStyle = "#0F172A";
-      ctx.font = `700 22px ${FONT}`;
+      ctx.font = `700 28px ${FONT}`;
       ctx.fillText(truncate(ctx, window.App.displayTitle(item), innerW), innerX, curY);
 
       if (hasOrig) {
-        curY += 22;
+        curY += 25;
         ctx.fillStyle = "#94A3B8";
-        ctx.font = `400 16px ${FONT}`;
+        ctx.font = `400 19px ${FONT}`;
         ctx.fillText(truncate(ctx, item.t, innerW), innerX, curY);
       }
 
       if (subText) {
-        curY += 25;
+        curY += 30;
         ctx.fillStyle = "#475569";
-        ctx.font = `500 17px ${FONT}`;
+        ctx.font = `500 22px ${FONT}`;
         ctx.fillText(truncate(ctx, subText, innerW), innerX, curY);
       }
 
       if (note) {
-        curY += 23;
+        curY += 27;
         ctx.fillStyle = "#B45309";
-        ctx.font = `600 16px ${FONT}`;
+        ctx.font = `600 20px ${FONT}`;
         ctx.fillText(truncate(ctx, `“${note}”`, innerW), innerX, curY);
       }
     });
@@ -728,30 +751,33 @@ window.SnsTemplates = (() => {
         ctx.fillRect(padX - 8, y + 2, W - padX * 2 + 16, rowH - 4);
       }
 
+      const base1 = y + Math.round((rowH - 58) / 2) + 27;
+      const base2 = base1 + 31;
+
       // Number
       ctx.fillStyle = "#C83E2B";
-      ctx.font = `700 22px monospace`;
-      ctx.fillText(num, padX, y + 34);
+      ctx.font = `700 27px monospace`;
+      ctx.fillText(num, padX, base1);
 
       // Right rating pills
       const usedW = drawTagPills(ctx, tags, {
         rightX: W - padX,
-        topY: y + 11,
-        h: 29,
-        fontSize: tags.length > 1 ? 16 : 18,
-        padX: tags.length > 1 ? 9 : 11,
+        topY: base1 - 26,
+        h: 34,
+        fontSize: tags.length > 1 ? 19 : 21,
+        padX: tags.length > 1 ? 10 : 13,
         gap: 6,
-        maxW: 360,
+        maxW: 390,
       });
       const rightReserve = usedW ? usedW + 14 : 0;
 
-      const tx = padX + 46;
+      const tx = padX + 52;
       const availW = W - padX - tx - rightReserve;
 
       // Title
       ctx.fillStyle = "#1B1A18";
-      ctx.font = `700 24px ${FONT}`;
-      ctx.fillText(truncate(ctx, window.App.displayTitle(item), availW), tx, y + 34);
+      ctx.font = `700 30px ${FONT}`;
+      ctx.fillText(truncate(ctx, window.App.displayTitle(item), availW), tx, base1);
 
       // Sub-info (year/season + station + lead + optional note)
       const subBits = [`${item.y || ""} ${item.s || ""}`.trim()];
@@ -761,8 +787,8 @@ window.SnsTemplates = (() => {
       if (note) subBits.push(`「${note}」`);
 
       ctx.fillStyle = "#6B665D";
-      ctx.font = `500 18px ${FONT}`;
-      ctx.fillText(truncate(ctx, subBits.filter(Boolean).join(" · "), W - padX - tx), tx, y + 62);
+      ctx.font = `500 23px ${FONT}`;
+      ctx.fillText(truncate(ctx, subBits.filter(Boolean).join(" · "), W - padX - tx), tx, base2);
 
       // Hairline divider
       if (i < pageItems.length - 1) {
@@ -834,7 +860,7 @@ window.SnsTemplates = (() => {
     }
 
     const cols = 2;
-    const rows = opts.showOrig ? 9 : 11;
+    const rows = opts.showOrig ? 8 : 10;
     const gridTop = subheading ? 120 : 96;
     const gridBottom = H - 44;
     const colGap = 14;
@@ -879,54 +905,54 @@ window.SnsTemplates = (() => {
 
       // Compute exact vertical stack to vertically center lines inside the tight card
       const lineGaps = [];
-      if (hasOrig) lineGaps.push(22);
-      lineGaps.push(hasOrig ? 24 : (note ? 25 : 28)); // meta line
-      if (note) lineGaps.push(23);
-      const totalH = 19 + lineGaps.reduce((a, b) => a + b, 0);
-      let curY = y + Math.round((cardH - totalH) / 2) + 18;
+      if (hasOrig) lineGaps.push(25);
+      lineGaps.push(hasOrig ? 28 : (note ? 30 : 33)); // meta line
+      if (note) lineGaps.push(27);
+      const totalH = 24 + lineGaps.reduce((a, b) => a + b, 0);
+      let curY = y + Math.round((cardH - totalH) / 2) + 23;
 
       // Top line: number + title + optional right rating pills
       const usedW = drawTagPills(ctx, tags, {
         rightX: x + cardW - 10,
-        topY: curY - 19,
-        h: 24,
-        fontSize: tags.length > 1 ? 13 : 15,
-        padX: tags.length > 1 ? 6 : 7,
+        topY: curY - 23,
+        h: 28,
+        fontSize: tags.length > 1 ? 15 : 18,
+        padX: tags.length > 1 ? 7 : 9,
         gap: 5,
         dark: true,
-        maxW: cardW - 210,
+        maxW: cardW - 220,
       });
-      const titleW = innerW - 30 - (usedW ? usedW + 8 : 0);
+      const titleW = innerW - 36 - (usedW ? usedW + 8 : 0);
 
       ctx.fillStyle = "#5EEAD4";
-      ctx.font = `700 17px monospace`;
+      ctx.font = `700 22px monospace`;
       ctx.fillText(num, tx, curY);
 
       ctx.fillStyle = "#F8FAFC";
-      ctx.font = `700 21px ${FONT}`;
-      ctx.fillText(truncate(ctx, window.App.displayTitle(item), titleW), tx + 29, curY);
+      ctx.font = `700 26px ${FONT}`;
+      ctx.fillText(truncate(ctx, window.App.displayTitle(item), titleW), tx + 35, curY);
 
       if (hasOrig) {
-        curY += 22;
+        curY += 25;
         ctx.fillStyle = "#94A3B8";
-        ctx.font = `400 15px ${FONT}`;
+        ctx.font = `400 18px ${FONT}`;
         ctx.fillText(truncate(ctx, item.t, innerW), tx, curY);
       }
 
       // Lead + Year/Season + Station
-      curY += hasOrig ? 24 : (note ? 25 : 28);
+      curY += hasOrig ? 28 : (note ? 30 : 33);
       const line2 = [];
       if (opts.showLead && item.lead) line2.push(item.lead);
       line2.push(`${item.y || ""} ${item.s || ""}`.trim());
       if (item.st) line2.push(item.st);
       ctx.fillStyle = "#CBD5E1";
-      ctx.font = `500 16px ${FONT}`;
+      ctx.font = `500 21px ${FONT}`;
       ctx.fillText(truncate(ctx, line2.filter(Boolean).join(" · "), innerW), tx, curY);
 
       if (note) {
-        curY += 23;
+        curY += 27;
         ctx.fillStyle = "#FCD34D";
-        ctx.font = `600 15px ${FONT}`;
+        ctx.font = `600 19px ${FONT}`;
         ctx.fillText(truncate(ctx, `「${note}」`, innerW), tx, curY);
       }
     });
