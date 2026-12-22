@@ -108,12 +108,31 @@ window.SnsTemplates = (() => {
     return pages;
   }
 
+  function getScale(opts) {
+    const raw = Number(opts && opts.fontScale);
+    return Number.isFinite(raw) && raw > 0 ? Math.max(0.8, Math.min(1.3, raw)) : 1;
+  }
+
+  function fitStack(capH, gaps, maxBoxH) {
+    const rawTotal = capH + gaps.reduce((a, b) => a + b, 0);
+    if (rawTotal <= maxBoxH || rawTotal <= 0) {
+      return { capH, gaps, total: rawTotal };
+    }
+    const k = maxBoxH / rawTotal;
+    const fittedGaps = gaps.map((g) => Math.round(g * k));
+    const fittedCap = Math.round(capH * k);
+    return { capH: fittedCap, gaps: fittedGaps, total: fittedCap + fittedGaps.reduce((a, b) => a + b, 0) };
+  }
+
   // =========================================================================
   // Template 1: 雜誌特輯（Editorial Magazine）
   // 暖象牙紙底、墨黑排版、朱紅重點線與編號，清爽耐看像日系生活誌
   // =========================================================================
   function drawEditorial(ctx, pageItems, ctxInfo) {
     const { heading, subheading, pageIdx, pageCount, startIndex, totalCount, opts } = ctxInfo;
+    const sc = getScale(opts);
+    const fs = (px) => Math.round(px * sc);
+    const hfs = (px) => Math.round(px * (1 + (sc - 1) * 0.35));
 
     // Background
     ctx.fillStyle = "#FAF7F2";
@@ -135,12 +154,12 @@ window.SnsTemplates = (() => {
     ctx.fillText(`J-DRAMA ARCHIVE  ·  TOTAL ${totalCount}`, padX, 108);
 
     ctx.fillStyle = "#1B1A18";
-    ctx.font = `800 56px ${SERIF}`;
+    ctx.font = `800 ${hfs(56)}px ${SERIF}`;
     ctx.fillText(truncate(ctx, heading || "我的日劇清單", W - padX * 2), padX, 178);
 
     if (subheading) {
       ctx.fillStyle = "#6E6960";
-      ctx.font = `500 24px ${FONT}`;
+      ctx.font = `500 ${hfs(24)}px ${FONT}`;
       ctx.fillText(truncate(ctx, subheading, W - padX * 2), padX, 218);
     }
 
@@ -171,44 +190,49 @@ window.SnsTemplates = (() => {
       const hasOrig = Boolean(opts.showOrig && item.zh && item.t && item.zh !== item.t);
 
       // Vertically center the row content block inside rowH
-      const blockH = hasOrig ? 96 : 70;
-      const topBase = y + Math.round((rowH - 12 - blockH) / 2) + 32;
+      const rawGaps = hasOrig ? [fs(32), fs(30)] : [fs(36)];
+      const stack = fitStack(fs(34), rawGaps, rowH - 14);
+      const topBase = y + Math.round((rowH - 12 - stack.total) / 2) + stack.capH;
 
       // Number column
       ctx.fillStyle = "#C83E2B";
-      ctx.font = `700 36px ${SERIF}`;
+      ctx.font = `700 ${fs(36)}px ${SERIF}`;
       ctx.fillText(num, padX, topBase);
 
       // Right rating pills
+      const pillH = Math.min(Math.round(42 * sc), Math.max(32, Math.floor(rowH * 0.42)));
       const badgeW = drawTagPills(ctx, tags, {
         rightX: W - padX,
-        topY: topBase - 32,
-        h: 42,
-        fontSize: tags.length > 1 ? 22 : 25,
-        padX: tags.length > 1 ? 13 : 16,
+        topY: topBase - Math.round(pillH * 0.76),
+        h: pillH,
+        fontSize: fs(tags.length > 1 ? 22 : 25),
+        padX: Math.round((tags.length > 1 ? 13 : 16) * Math.min(sc, 1.15)),
         gap: 8,
         maxW: 440,
       });
 
       // Main title
-      const textX = padX + 68;
+      const textX = padX + Math.round(68 * Math.max(1, sc * 0.95));
       const maxTitleW = W - padX - textX - (badgeW ? badgeW + 18 : 0);
       ctx.fillStyle = "#1B1A18";
-      ctx.font = `700 38px ${FONT}`;
+      ctx.font = `700 ${fs(38)}px ${FONT}`;
       ctx.fillText(truncate(ctx, window.App.displayTitle(item), maxTitleW), textX, topBase);
 
       // Optional original title
-      let curY = topBase + 36;
+      let curY = topBase;
       if (hasOrig) {
+        curY += stack.gaps[0];
         ctx.fillStyle = "#8A8479";
-        ctx.font = `400 24px ${FONT}`;
-        ctx.fillText(truncate(ctx, item.t, W - padX - textX), textX, curY - 4);
-        curY += 30;
+        ctx.font = `400 ${fs(24)}px ${FONT}`;
+        ctx.fillText(truncate(ctx, item.t, W - padX - textX), textX, curY);
+        curY += stack.gaps[1];
+      } else {
+        curY += stack.gaps[0];
       }
 
       // Metadata line
       ctx.fillStyle = "#5F5A52";
-      ctx.font = `500 26px ${FONT}`;
+      ctx.font = `500 ${fs(26)}px ${FONT}`;
       const metaLine = formatItemMeta(item, opts) + (note ? `  ｜  「${note}」` : "");
       ctx.fillText(truncate(ctx, metaLine, W - padX - textX), textX, curY);
 
@@ -238,6 +262,9 @@ window.SnsTemplates = (() => {
   // =========================================================================
   function drawTicket(ctx, pageItems, ctxInfo) {
     const { heading, subheading, pageIdx, pageCount, startIndex, totalCount, opts } = ctxInfo;
+    const sc = getScale(opts);
+    const fs = (px) => Math.round(px * sc);
+    const hfs = (px) => Math.round(px * (1 + (sc - 1) * 0.35));
 
     // Warm kraft paper base
     ctx.fillStyle = "#EAE2D3";
@@ -285,11 +312,11 @@ window.SnsTemplates = (() => {
     ctx.fillText(serial, W - padX - sw, 108);
 
     ctx.fillStyle = "#1E3A5F";
-    ctx.font = `800 50px ${FONT}`;
+    ctx.font = `800 ${hfs(50)}px ${FONT}`;
     ctx.fillText(truncate(ctx, heading || "我的日劇清單", W - padX * 2), padX, 178);
 
     ctx.fillStyle = "#7D6F5B";
-    ctx.font = `500 23px ${FONT}`;
+    ctx.font = `500 ${hfs(23)}px ${FONT}`;
     ctx.fillText(
       truncate(ctx, subheading || `共收錄 ${totalCount} 部觀劇票根`, W - padX * 2),
       padX,
@@ -324,9 +351,9 @@ window.SnsTemplates = (() => {
       ctx.fillRect(padX + 52, y, 14, cardH);
 
       ctx.fillStyle = "#FBF8F1";
-      ctx.font = `700 30px monospace`;
+      ctx.font = `700 ${fs(30)}px monospace`;
       const nw = ctx.measureText(num).width;
-      ctx.fillText(num, padX + (66 - nw) / 2, y + cardH / 2 + 10);
+      ctx.fillText(num, padX + (66 - nw) / 2, y + cardH / 2 + Math.round(10 * sc));
 
       // Stamp ratings on right
       let stampSpace = 0;
@@ -335,8 +362,9 @@ window.SnsTemplates = (() => {
         const r = window.App.RATING_BY_ID[id];
         const badge = `${r.emoji} ${r.label}`;
         ctx.save();
-        ctx.font = `700 25px ${FONT}`;
+        ctx.font = `700 ${fs(25)}px ${FONT}`;
         const bw = ctx.measureText(badge).width + 30;
+        const bh = Math.min(Math.round(48 * sc), Math.floor(cardH * 0.56));
         stampSpace = bw + 20;
         const cx = W - padX - 18 - bw / 2;
         const cy = y + cardH / 2;
@@ -344,20 +372,21 @@ window.SnsTemplates = (() => {
         ctx.rotate(-0.07);
         const rc = RATING_COLORS[id] || RATING_COLORS.ok;
         ctx.fillStyle = rc.bg;
-        roundRect(ctx, -bw / 2, -24, bw, 48, 9);
+        roundRect(ctx, -bw / 2, -bh / 2, bw, bh, 9);
         ctx.fill();
         ctx.strokeStyle = rc.fg;
         ctx.lineWidth = 2;
         ctx.stroke();
         ctx.fillStyle = rc.fg;
-        ctx.fillText(badge, -bw / 2 + 15, 9);
+        ctx.fillText(badge, -bw / 2 + 15, Math.round(bh * 0.2));
         ctx.restore();
       } else if (tags.length > 1) {
+        const pillH = Math.min(Math.round(38 * sc), Math.floor(cardH * 0.42));
         const usedW = drawTagPills(ctx, tags, {
           rightX: W - padX - 16,
           topY: y + 16,
-          h: 38,
-          fontSize: 21,
+          h: pillH,
+          fontSize: fs(21),
           padX: 11,
           gap: 7,
           border: true,
@@ -371,33 +400,34 @@ window.SnsTemplates = (() => {
       const hasOrig = Boolean(opts.showOrig && item.zh && item.t && item.zh !== item.t);
 
       // Dynamically center lines inside ticket card
-      const gaps = [];
-      if (hasOrig) gaps.push(29);
-      gaps.push(hasOrig ? 31 : 35); // meta
-      if (note) gaps.push(31);
-      const totalStack = 31 + gaps.reduce((a, b) => a + b, 0);
-      let lineY = y + Math.round((cardH - totalStack) / 2) + 30;
+      const rawGaps = [];
+      if (hasOrig) rawGaps.push(fs(29));
+      rawGaps.push(fs(hasOrig ? 31 : 35)); // meta
+      if (note) rawGaps.push(fs(31));
+      const stack = fitStack(fs(31), rawGaps, cardH - 14);
+      let lineY = y + Math.round((cardH - stack.total) / 2) + stack.capH;
+      let gi = 0;
 
       ctx.fillStyle = "#1E293B";
-      ctx.font = `700 35px ${FONT}`;
+      ctx.font = `700 ${fs(35)}px ${FONT}`;
       ctx.fillText(truncate(ctx, window.App.displayTitle(item), maxW), cx, lineY);
 
       if (hasOrig) {
-        lineY += 29;
+        lineY += stack.gaps[gi++];
         ctx.fillStyle = "#7C7262";
-        ctx.font = `400 22px ${FONT}`;
+        ctx.font = `400 ${fs(22)}px ${FONT}`;
         ctx.fillText(truncate(ctx, item.t, maxW), cx, lineY);
       }
 
-      lineY += hasOrig ? 31 : 35;
+      lineY += stack.gaps[gi++];
       ctx.fillStyle = "#5B5347";
-      ctx.font = `500 25px ${FONT}`;
+      ctx.font = `500 ${fs(25)}px ${FONT}`;
       ctx.fillText(truncate(ctx, formatItemMeta(item, opts), maxW), cx, lineY);
 
       if (note) {
-        lineY += 31;
+        lineY += stack.gaps[gi++];
         ctx.fillStyle = "#B87D2B";
-        ctx.font = `600 24px ${FONT}`;
+        ctx.font = `600 ${fs(24)}px ${FONT}`;
         ctx.fillText(truncate(ctx, `✎ ${note}`, maxW), cx, lineY);
       }
     });
@@ -414,6 +444,9 @@ window.SnsTemplates = (() => {
   // =========================================================================
   function drawMidnight(ctx, pageItems, ctxInfo) {
     const { heading, subheading, pageIdx, pageCount, startIndex, totalCount, opts } = ctxInfo;
+    const sc = getScale(opts);
+    const fs = (px) => Math.round(px * sc);
+    const hfs = (px) => Math.round(px * (1 + (sc - 1) * 0.35));
 
     // Deep gradient background
     const bg = ctx.createLinearGradient(0, 0, W, H);
@@ -451,12 +484,12 @@ window.SnsTemplates = (() => {
 
     // Main title
     ctx.fillStyle = "#F8FAFC";
-    ctx.font = `800 54px ${FONT}`;
+    ctx.font = `800 ${hfs(54)}px ${FONT}`;
     ctx.fillText(truncate(ctx, heading || "我的日劇清單", W - padX * 2), padX, 178);
 
     if (subheading) {
       ctx.fillStyle = "#94A3B8";
-      ctx.font = `500 24px ${FONT}`;
+      ctx.font = `500 ${hfs(24)}px ${FONT}`;
       ctx.fillText(truncate(ctx, subheading, W - padX * 2), padX, 220);
     }
 
@@ -491,53 +524,55 @@ window.SnsTemplates = (() => {
       ctx.stroke();
 
       const hasOrig = Boolean(opts.showOrig && item.zh && item.t && item.zh !== item.t);
-      const gaps = [];
-      if (hasOrig) gaps.push(29);
-      gaps.push(hasOrig ? 31 : 36); // meta
-      if (note) gaps.push(31);
-      const totalStack = 32 + gaps.reduce((a, b) => a + b, 0);
-      let curY = y + Math.round((cardH - totalStack) / 2) + 31;
+      const rawGaps = [];
+      if (hasOrig) rawGaps.push(fs(29));
+      rawGaps.push(fs(hasOrig ? 31 : 36)); // meta
+      if (note) rawGaps.push(fs(31));
+      const stack = fitStack(fs(32), rawGaps, cardH - 14);
+      let curY = y + Math.round((cardH - stack.total) / 2) + stack.capH;
+      let gi = 0;
 
       // Number glow
       ctx.fillStyle = "#F2C94C";
-      ctx.font = `800 35px ${FONT}`;
+      ctx.font = `800 ${fs(35)}px ${FONT}`;
       ctx.fillText(num, padX + 24, curY);
 
       // Right rating pills
+      const pillH = Math.min(Math.round(40 * sc), Math.floor(cardH * 0.42));
       const badgeW = drawTagPills(ctx, tags, {
         rightX: W - padX - 22,
-        topY: curY - 31,
-        h: 40,
-        fontSize: tags.length > 1 ? 21 : 24,
-        padX: tags.length > 1 ? 12 : 15,
+        topY: curY - Math.round(pillH * 0.78),
+        h: pillH,
+        fontSize: fs(tags.length > 1 ? 21 : 24),
+        padX: Math.round((tags.length > 1 ? 12 : 15) * Math.min(sc, 1.15)),
         gap: 8,
         dark: true,
         maxW: 410,
       });
 
-      const tx = padX + 86;
+      const tx = padX + Math.round(86 * Math.max(1, sc * 0.95));
       const maxTitleW = W - padX - 24 - tx - (badgeW ? badgeW + 16 : 0);
 
       ctx.fillStyle = "#F8FAFC";
-      ctx.font = `700 36px ${FONT}`;
+      ctx.font = `700 ${fs(36)}px ${FONT}`;
       ctx.fillText(truncate(ctx, window.App.displayTitle(item), maxTitleW), tx, curY);
 
       if (hasOrig) {
-        curY += 29;
+        curY += stack.gaps[gi++];
         ctx.fillStyle = "#94A3B8";
-        ctx.font = `400 22px ${FONT}`;
+        ctx.font = `400 ${fs(22)}px ${FONT}`;
         ctx.fillText(truncate(ctx, item.t, W - padX - 24 - tx), tx, curY);
       }
 
-      curY += hasOrig ? 31 : 36;
+      curY += stack.gaps[gi++];
       ctx.fillStyle = "#CBD5E1";
-      ctx.font = `500 25px ${FONT}`;
+      ctx.font = `500 ${fs(25)}px ${FONT}`;
       ctx.fillText(truncate(ctx, formatItemMeta(item, opts), W - padX - 24 - tx), tx, curY);
 
       if (note) {
-        curY += 31;
+        curY += stack.gaps[gi++];
         ctx.fillStyle = "#7DD3FC";
-        ctx.font = `600 24px ${FONT}`;
+        ctx.font = `600 ${fs(24)}px ${FONT}`;
         ctx.fillText(truncate(ctx, `“${note}”`, W - padX - 24 - tx), tx, curY);
       }
     });
@@ -557,6 +592,9 @@ window.SnsTemplates = (() => {
   // =========================================================================
   function drawCompactGrid(ctx, pageItems, ctxInfo) {
     const { heading, subheading, pageIdx, pageCount, startIndex, totalCount, opts } = ctxInfo;
+    const sc = getScale(opts);
+    const fs = (px) => Math.round(px * sc);
+    const hfs = (px) => Math.round(px * (1 + (sc - 1) * 0.35));
 
     ctx.fillStyle = "#F4F6F9";
     ctx.fillRect(0, 0, W, H);
@@ -572,7 +610,7 @@ window.SnsTemplates = (() => {
     const padX = 52;
     // Header
     ctx.fillStyle = "#111827";
-    ctx.font = `800 44px ${FONT}`;
+    ctx.font = `800 ${hfs(44)}px ${FONT}`;
     ctx.fillText(truncate(ctx, heading || "我的日劇清單", W - padX * 2 - 190), padX, 88);
 
     // Count pill on top-right
@@ -632,57 +670,59 @@ window.SnsTemplates = (() => {
       const subText = subParts.join(" · ");
 
       // Compute exact vertical stack height so card has balanced padding
-      const gaps = [36]; // top-meta -> title
-      if (hasOrig) gaps.push(25);
-      if (subText) gaps.push(30);
-      if (note) gaps.push(27);
-      const totalStack = 22 + gaps.reduce((a, b) => a + b, 0);
-      let curY = y + Math.round((cardH - totalStack) / 2) + 21;
+      const rawGaps = [fs(36)]; // top-meta -> title
+      if (hasOrig) rawGaps.push(fs(25));
+      if (subText) rawGaps.push(fs(30));
+      if (note) rawGaps.push(fs(27));
+      const stack = fitStack(fs(22), rawGaps, cardH - 12);
+      let curY = y + Math.round((cardH - stack.total) / 2) + stack.capH;
+      let gi = 0;
 
       // Row 1: Number + Year/Season + Rating pills
       ctx.fillStyle = "#C83E2B";
-      ctx.font = `800 23px ${FONT}`;
+      ctx.font = `800 ${fs(23)}px ${FONT}`;
       ctx.fillText(num, innerX, curY);
 
       const ys = `${item.y || ""} ${item.s || ""}`.trim();
       ctx.fillStyle = "#64748B";
-      ctx.font = `600 21px ${FONT}`;
-      ctx.fillText(ys, innerX + 36, curY - 1);
+      ctx.font = `600 ${fs(21)}px ${FONT}`;
+      ctx.fillText(ys, innerX + Math.round(36 * Math.max(1, sc)), curY - 1);
 
+      const pillH = Math.min(Math.round(30 * sc), Math.floor(cardH * 0.3));
       drawTagPills(ctx, tags, {
         rightX: x + cardW - 12,
-        topY: curY - 23,
-        h: 30,
-        fontSize: tags.length > 1 ? 16 : 19,
+        topY: curY - Math.round(pillH * 0.77),
+        h: pillH,
+        fontSize: fs(tags.length > 1 ? 16 : 19),
         padX: tags.length > 1 ? 8 : 11,
         gap: 5,
         maxW: cardW - 165,
       });
 
       // Row 2: Drama title
-      curY += 36;
+      curY += stack.gaps[gi++];
       ctx.fillStyle = "#0F172A";
-      ctx.font = `700 28px ${FONT}`;
+      ctx.font = `700 ${fs(28)}px ${FONT}`;
       ctx.fillText(truncate(ctx, window.App.displayTitle(item), innerW), innerX, curY);
 
       if (hasOrig) {
-        curY += 25;
+        curY += stack.gaps[gi++];
         ctx.fillStyle = "#94A3B8";
-        ctx.font = `400 19px ${FONT}`;
+        ctx.font = `400 ${fs(19)}px ${FONT}`;
         ctx.fillText(truncate(ctx, item.t, innerW), innerX, curY);
       }
 
       if (subText) {
-        curY += 30;
+        curY += stack.gaps[gi++];
         ctx.fillStyle = "#475569";
-        ctx.font = `500 22px ${FONT}`;
+        ctx.font = `500 ${fs(22)}px ${FONT}`;
         ctx.fillText(truncate(ctx, subText, innerW), innerX, curY);
       }
 
       if (note) {
-        curY += 27;
+        curY += stack.gaps[gi++];
         ctx.fillStyle = "#B45309";
-        ctx.font = `600 20px ${FONT}`;
+        ctx.font = `600 ${fs(20)}px ${FONT}`;
         ctx.fillText(truncate(ctx, `“${note}”`, innerW), innerX, curY);
       }
     });
@@ -702,6 +742,9 @@ window.SnsTemplates = (() => {
   // =========================================================================
   function drawCompactList(ctx, pageItems, ctxInfo) {
     const { heading, subheading, pageIdx, pageCount, startIndex, totalCount, opts } = ctxInfo;
+    const sc = getScale(opts);
+    const fs = (px) => Math.round(px * sc);
+    const hfs = (px) => Math.round(px * (1 + (sc - 1) * 0.35));
 
     ctx.fillStyle = "#FFFFFF";
     ctx.fillRect(0, 0, W, H);
@@ -714,7 +757,7 @@ window.SnsTemplates = (() => {
     const padX = 58;
     // Compact header
     ctx.fillStyle = "#1B1A18";
-    ctx.font = `800 42px ${FONT}`;
+    ctx.font = `800 ${hfs(42)}px ${FONT}`;
     ctx.fillText(truncate(ctx, heading || "我的日劇清單", W - padX * 2 - 180), padX, 94);
 
     const metaTop = `${totalCount} 部  ·  P.${pageIdx + 1}/${pageCount}`;
@@ -751,32 +794,34 @@ window.SnsTemplates = (() => {
         ctx.fillRect(padX - 8, y + 2, W - padX * 2 + 16, rowH - 4);
       }
 
-      const base1 = y + Math.round((rowH - 58) / 2) + 27;
-      const base2 = base1 + 31;
+      const stack = fitStack(fs(27), [fs(31)], rowH - 10);
+      const base1 = y + Math.round((rowH - stack.total) / 2) + stack.capH;
+      const base2 = base1 + stack.gaps[0];
 
       // Number
       ctx.fillStyle = "#C83E2B";
-      ctx.font = `700 27px monospace`;
+      ctx.font = `700 ${fs(27)}px monospace`;
       ctx.fillText(num, padX, base1);
 
       // Right rating pills
+      const pillH = Math.min(Math.round(34 * sc), Math.floor(rowH * 0.48));
       const usedW = drawTagPills(ctx, tags, {
         rightX: W - padX,
-        topY: base1 - 26,
-        h: 34,
-        fontSize: tags.length > 1 ? 19 : 21,
+        topY: base1 - Math.round(pillH * 0.76),
+        h: pillH,
+        fontSize: fs(tags.length > 1 ? 19 : 21),
         padX: tags.length > 1 ? 10 : 13,
         gap: 6,
         maxW: 390,
       });
       const rightReserve = usedW ? usedW + 14 : 0;
 
-      const tx = padX + 52;
+      const tx = padX + Math.round(52 * Math.max(1, sc * 0.95));
       const availW = W - padX - tx - rightReserve;
 
       // Title
       ctx.fillStyle = "#1B1A18";
-      ctx.font = `700 30px ${FONT}`;
+      ctx.font = `700 ${fs(30)}px ${FONT}`;
       ctx.fillText(truncate(ctx, window.App.displayTitle(item), availW), tx, base1);
 
       // Sub-info (year/season + station + lead + optional note)
@@ -787,7 +832,7 @@ window.SnsTemplates = (() => {
       if (note) subBits.push(`「${note}」`);
 
       ctx.fillStyle = "#6B665D";
-      ctx.font = `500 23px ${FONT}`;
+      ctx.font = `500 ${fs(23)}px ${FONT}`;
       ctx.fillText(truncate(ctx, subBits.filter(Boolean).join(" · "), W - padX - tx), tx, base2);
 
       // Hairline divider
@@ -813,6 +858,9 @@ window.SnsTemplates = (() => {
   // =========================================================================
   function drawCompactDark(ctx, pageItems, ctxInfo) {
     const { heading, subheading, pageIdx, pageCount, startIndex, totalCount, opts } = ctxInfo;
+    const sc = getScale(opts);
+    const fs = (px) => Math.round(px * sc);
+    const hfs = (px) => Math.round(px * (1 + (sc - 1) * 0.35));
 
     const bg = ctx.createLinearGradient(0, 0, W, H);
     bg.addColorStop(0, "#0F172A");
@@ -838,7 +886,7 @@ window.SnsTemplates = (() => {
 
     // Compact header
     ctx.fillStyle = "#F8FAFC";
-    ctx.font = `800 38px ${FONT}`;
+    ctx.font = `800 ${hfs(38)}px ${FONT}`;
     ctx.fillText(truncate(ctx, heading || "我的日劇清單", W - padX * 2 - 200), padX, 74);
 
     const badgeTop = `${totalCount} 部` + (pageCount > 1 ? ` · ${pageIdx + 1}/${pageCount}` : "");
@@ -904,55 +952,58 @@ window.SnsTemplates = (() => {
       const hasOrig = Boolean(opts.showOrig && item.zh && item.t && item.zh !== item.t);
 
       // Compute exact vertical stack to vertically center lines inside the tight card
-      const lineGaps = [];
-      if (hasOrig) lineGaps.push(25);
-      lineGaps.push(hasOrig ? 28 : (note ? 30 : 33)); // meta line
-      if (note) lineGaps.push(27);
-      const totalH = 24 + lineGaps.reduce((a, b) => a + b, 0);
-      let curY = y + Math.round((cardH - totalH) / 2) + 23;
+      const rawGaps = [];
+      if (hasOrig) rawGaps.push(fs(25));
+      rawGaps.push(fs(hasOrig ? 28 : (note ? 30 : 33))); // meta line
+      if (note) rawGaps.push(fs(27));
+      const stack = fitStack(fs(24), rawGaps, cardH - 12);
+      let curY = y + Math.round((cardH - stack.total) / 2) + stack.capH;
+      let gi = 0;
 
       // Top line: number + title + optional right rating pills
+      const pillH = Math.min(Math.round(28 * sc), Math.floor(cardH * 0.34));
       const usedW = drawTagPills(ctx, tags, {
         rightX: x + cardW - 10,
-        topY: curY - 23,
-        h: 28,
-        fontSize: tags.length > 1 ? 15 : 18,
+        topY: curY - Math.round(pillH * 0.8),
+        h: pillH,
+        fontSize: fs(tags.length > 1 ? 15 : 18),
         padX: tags.length > 1 ? 7 : 9,
         gap: 5,
         dark: true,
         maxW: cardW - 220,
       });
-      const titleW = innerW - 36 - (usedW ? usedW + 8 : 0);
+      const numOff = Math.round(35 * Math.max(1, sc * 0.95));
+      const titleW = innerW - numOff - (usedW ? usedW + 8 : 0);
 
       ctx.fillStyle = "#5EEAD4";
-      ctx.font = `700 22px monospace`;
+      ctx.font = `700 ${fs(22)}px monospace`;
       ctx.fillText(num, tx, curY);
 
       ctx.fillStyle = "#F8FAFC";
-      ctx.font = `700 26px ${FONT}`;
-      ctx.fillText(truncate(ctx, window.App.displayTitle(item), titleW), tx + 35, curY);
+      ctx.font = `700 ${fs(26)}px ${FONT}`;
+      ctx.fillText(truncate(ctx, window.App.displayTitle(item), titleW), tx + numOff, curY);
 
       if (hasOrig) {
-        curY += 25;
+        curY += stack.gaps[gi++];
         ctx.fillStyle = "#94A3B8";
-        ctx.font = `400 18px ${FONT}`;
+        ctx.font = `400 ${fs(18)}px ${FONT}`;
         ctx.fillText(truncate(ctx, item.t, innerW), tx, curY);
       }
 
       // Lead + Year/Season + Station
-      curY += hasOrig ? 28 : (note ? 30 : 33);
+      curY += stack.gaps[gi++];
       const line2 = [];
       if (opts.showLead && item.lead) line2.push(item.lead);
       line2.push(`${item.y || ""} ${item.s || ""}`.trim());
       if (item.st) line2.push(item.st);
       ctx.fillStyle = "#CBD5E1";
-      ctx.font = `500 21px ${FONT}`;
+      ctx.font = `500 ${fs(21)}px ${FONT}`;
       ctx.fillText(truncate(ctx, line2.filter(Boolean).join(" · "), innerW), tx, curY);
 
       if (note) {
-        curY += 27;
+        curY += stack.gaps[gi++];
         ctx.fillStyle = "#FCD34D";
-        ctx.font = `600 19px ${FONT}`;
+        ctx.font = `600 ${fs(19)}px ${FONT}`;
         ctx.fillText(truncate(ctx, `「${note}」`, innerW), tx, curY);
       }
     });

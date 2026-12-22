@@ -2,11 +2,37 @@
 window.OutputView = (() => {
   const { $, esc, displayTitle, timeKey, showToast, RATINGS, RATING_BY_ID, getTags, ratingSortRank } = window.App;
 
+  const FONT_SCALE_KEY = "dorama-maker-font-scale";
   let currentFormat = "image";
   let currentTpl = "editorial";
   let currentPage = 0;
   let lastOrderBeforeSort = null;
   let dragId = null;
+
+  // Restore saved font scale (80–130%)
+  try {
+    const savedScale = parseInt(localStorage.getItem(FONT_SCALE_KEY) || "100", 10);
+    if (savedScale >= 80 && savedScale <= 130) {
+      $("fontScale").value = String(savedScale);
+    }
+  } catch { /* ignore */ }
+
+  function syncFontScaleUI() {
+    const pct = parseInt($("fontScale").value, 10) || 100;
+    $("fontScaleVal").textContent = `${pct}%`;
+    $("fontReset").hidden = pct === 100;
+    $("fontSmaller").disabled = pct <= 80;
+    $("fontLarger").disabled = pct >= 130;
+  }
+  syncFontScaleUI();
+
+  function setFontScale(pct) {
+    const clamped = Math.max(80, Math.min(130, Math.round(pct / 5) * 5));
+    $("fontScale").value = String(clamped);
+    try { localStorage.setItem(FONT_SCALE_KEY, String(clamped)); } catch { /* ignore */ }
+    syncFontScaleUI();
+    renderExport();
+  }
 
   function getOpts() {
     return {
@@ -15,6 +41,7 @@ window.OutputView = (() => {
       showRating: $("optShowRating").checked,
       showLead: $("optShowLead").checked,
       showOrig: $("optShowOrig").checked,
+      fontScale: (parseInt($("fontScale").value, 10) || 100) / 100,
     };
   }
 
@@ -368,6 +395,11 @@ window.OutputView = (() => {
 
   $("prevPage").addEventListener("click", () => { currentPage--; renderExport(); });
   $("nextPage").addEventListener("click", () => { currentPage++; renderExport(); });
+
+  $("fontScale").addEventListener("input", () => setFontScale(parseInt($("fontScale").value, 10) || 100));
+  $("fontSmaller").addEventListener("click", () => setFontScale((parseInt($("fontScale").value, 10) || 100) - 5));
+  $("fontLarger").addEventListener("click", () => setFontScale((parseInt($("fontScale").value, 10) || 100) + 5));
+  $("fontReset").addEventListener("click", () => setFontScale(100));
 
   $("saveOne").addEventListener("click", () => {
     const items = window.App.list();

@@ -162,6 +162,15 @@
             <button type="button" data-tpl="compact_dark" aria-pressed="false">暗色圖鑑 (20)</button>
           </div>
 
+          <div class="font-scale-row">
+            <span class="font-scale-label">字級</span>
+            <button type="button" id="fontSmaller" class="btn ghost small" aria-label="縮小字級">A−</button>
+            <input id="fontScale" type="range" min="80" max="130" step="5" value="100" aria-label="圖片字級縮放">
+            <button type="button" id="fontLarger" class="btn ghost small" aria-label="放大字級">A＋</button>
+            <span id="fontScaleVal" class="font-scale-val">100%</span>
+            <button type="button" id="fontReset" class="btn link" hidden>重設</button>
+          </div>
+
           <div class="pager">
             <button type="button" id="prevPage" class="btn ghost small" aria-label="上一張">‹ 上一張</button>
             <span id="pageInfo" class="muted">第 1 / 1 張</span>
