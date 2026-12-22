@@ -25,6 +25,19 @@ window.SnsTemplates = (() => {
     ctx.closePath();
   }
 
+  const SITE_NAME = "日劇清單產生器";
+  const SITE_URL = "https://episold.github.io/dorama-list/";
+
+  // Draw small two-line credit watermark (name + URL) at bottom-left corner
+  function drawCredit(ctx, x, baseY, color, nameSize = 16, urlSize = 13, gap = 17, urlColor = null) {
+    ctx.fillStyle = color;
+    ctx.font = `600 ${nameSize}px ${FONT}`;
+    ctx.fillText(SITE_NAME, x, baseY - gap);
+    ctx.fillStyle = urlColor || color;
+    ctx.font = `500 ${urlSize}px ${FONT}`;
+    ctx.fillText(SITE_URL, x, baseY);
+  }
+
   function truncate(ctx, text, maxW) {
     if (!text) return "";
     if (ctx.measureText(text).width <= maxW) return text;
@@ -248,9 +261,9 @@ window.SnsTemplates = (() => {
     });
 
     // Footer
+    drawCredit(ctx, padX, H - 62, "#8A8479", 18, 14, 19, "#9C9589");
     ctx.fillStyle = "#8A8479";
     ctx.font = `600 20px ${FONT}`;
-    ctx.fillText("日劇清單產生器", padX, H - 68);
     const pageStr = `${String(pageIdx + 1).padStart(2, "0")} / ${String(pageCount).padStart(2, "0")}`;
     const pw = ctx.measureText(pageStr).width;
     ctx.fillText(pageStr, W - padX - pw, H - 68);
@@ -433,9 +446,7 @@ window.SnsTemplates = (() => {
     });
 
     // Footer
-    ctx.fillStyle = "#8C7F6B";
-    ctx.font = `600 19px ${FONT}`;
-    ctx.fillText("★ 觀劇票根收藏  ·  日劇清單產生器", padX, H - 74);
+    drawCredit(ctx, padX, H - 66, "#8C7F6B", 17, 14, 18, "#9C907C");
   }
 
   // =========================================================================
@@ -578,9 +589,9 @@ window.SnsTemplates = (() => {
     });
 
     // Footer
+    drawCredit(ctx, padX, H - 42, "#64748B", 17, 14, 19, "#526277");
     ctx.fillStyle = "#64748B";
     ctx.font = `600 20px ${FONT}`;
-    ctx.fillText("MIDNIGHT CINEMA  ·  日劇清單產生器", padX, H - 48);
     const pStr = `${pageIdx + 1} / ${pageCount}`;
     const pw = ctx.measureText(pStr).width;
     ctx.fillText(pStr, W - padX - pw, H - 48);
@@ -632,7 +643,7 @@ window.SnsTemplates = (() => {
     const cols = 2;
     const rows = opts.showOrig ? 7 : 8;
     const gridTop = subheading ? 138 : 112;
-    const gridBottom = H - 56;
+    const gridBottom = H - 60;
     const colGap = 16;
     const rowGap = 12;
     const cardW = (W - padX * 2 - colGap) / cols;
@@ -728,12 +739,12 @@ window.SnsTemplates = (() => {
     });
 
     // Footer
+    drawCredit(ctx, padX, H - 18, "#64748B", 15, 13, 16, "#7B8A9E");
     ctx.fillStyle = "#64748B";
     ctx.font = `600 19px ${FONT}`;
-    ctx.fillText("日劇清單產生器 · 雙欄圖鑑", padX, H - 30);
     const pStr = `${pageIdx + 1} / ${pageCount}`;
     const pw = ctx.measureText(pStr).width;
-    ctx.fillText(pStr, W - padX - pw, H - 30);
+    ctx.fillText(pStr, W - padX - pw, H - 26);
   }
 
   // =========================================================================
@@ -777,7 +788,7 @@ window.SnsTemplates = (() => {
     ctx.fillRect(padX, lineY, W - padX * 2, 3);
 
     const listTop = lineY + 12;
-    const listBottom = H - 68;
+    const listBottom = H - 78;
     const maxSlots = opts.showOrig ? 12 : 14;
     const rowH = (listBottom - listTop) / maxSlots;
 
@@ -847,9 +858,7 @@ window.SnsTemplates = (() => {
     });
 
     // Footer
-    ctx.fillStyle = "#8C867B";
-    ctx.font = `600 18px ${FONT}`;
-    ctx.fillText("日劇清單產生器 · 精簡清單", padX, H - 42);
+    drawCredit(ctx, padX, H - 40, "#8C867B", 15, 13, 16, "#9E988D");
   }
 
   // =========================================================================
@@ -910,7 +919,7 @@ window.SnsTemplates = (() => {
     const cols = 2;
     const rows = opts.showOrig ? 8 : 10;
     const gridTop = subheading ? 120 : 96;
-    const gridBottom = H - 44;
+    const gridBottom = H - 52;
     const colGap = 14;
     const rowGap = 9;
     const cardW = (W - padX * 2 - colGap) / cols;
@@ -1009,9 +1018,7 @@ window.SnsTemplates = (() => {
     });
 
     // Footer
-    ctx.fillStyle = "#64748B";
-    ctx.font = `600 16px ${FONT}`;
-    ctx.fillText("日劇清單產生器", padX, H - 18);
+    drawCredit(ctx, padX, H - 13, "#64748B", 14, 12, 15, "#526277");
   }
 
   function renderPage(items, tpl, pageIdx, opts) {
