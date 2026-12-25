@@ -192,24 +192,46 @@ window.DataLoader = (() => {
       }
     };
 
-    // 1. 優先直接透過 fetch 讀取 output/manifest.json + output/*_enriched.csv
+    const loadFallbackBundle = () =>
+      new Promise((resolve) => {
+        if (window.__CSV_BUNDLE__) {
+          resolve(window.__CSV_BUNDLE__);
+          return;
+        }
+        const script = document.createElement("script");
+        script.src = "data/bundle.js";
+        script.onload = () => resolve(window.__CSV_BUNDLE__ || {});
+        script.onerror = () => resolve({});
+        document.head.appendChild(script);
+      });
+
+    // 1. 優先直接透過 fetch 並行讀取 output/manifest.json + output/*_enriched.csv
+    //    （線上版不再預載 data/bundle.js，省去雙倍頻寬）
     try {
-      const mRes = await fetch("output/manifest.json", { cache: "no-store" });
+      const mRes = await fetch("output/manifest.json", { cache: "no-cache" });
       if (!mRes.ok) throw new Error("manifest not ok");
       const manifest = await mRes.json();
       const files = Array.isArray(manifest.files) ? manifest.files : [];
-      for (const rel of files) {
-        const res = await fetch(rel, { cache: "no-store" });
-        if (res.ok) {
-          const text = await res.text();
-          addItems(parseRecordsFromCsvText(text));
-          loadedFiles.push(rel);
+      const versions = manifest.versions && typeof manifest.versions === "object" ? manifest.versions : {};
+      const results = await Promise.all(
+        files.map(async (rel) => {
+          const v = versions[rel];
+          const url = v ? `${rel}?v=${encodeURIComponent(v)}` : rel;
+          const res = await fetch(url);
+          if (!res.ok) return null;
+          return { rel, text: await res.text() };
+        })
+      );
+      for (const entry of results) {
+        if (entry) {
+          addItems(parseRecordsFromCsvText(entry.text));
+          loadedFiles.push(entry.rel);
         }
       }
     } catch {
-      // 2. 若在 file:// 下 fetch 被 CORS 阻擋，自動退回 data/bundle.js
+      // 2. 若在 file:// 下 fetch 被 CORS 阻擋，才動態載入 data/bundle.js
       mode = "bundle-fallback";
-      const bundle = window.__CSV_BUNDLE__ || {};
+      const bundle = await loadFallbackBundle();
       for (const [name, text] of Object.entries(bundle)) {
         addItems(parseRecordsFromCsvText(text));
         loadedFiles.push(name);

@@ -8,5 +8,15 @@
     "output/2022_enriched.csv",
     "output/2021_enriched.csv",
     "output/2020_enriched.csv"
-  ]
+  ],
+  "versions": {
+    "output/2027_enriched.csv": "a085959b",
+    "output/2026_enriched.csv": "7c9b68dc",
+    "output/2025_enriched.csv": "42911ab7",
+    "output/2024_enriched.csv": "e004627a",
+    "output/2023_enriched.csv": "b7c54d15",
+    "output/2022_enriched.csv": "f2fea56f",
+    "output/2021_enriched.csv": "77e91a3b",
+    "output/2020_enriched.csv": "ad3beace"
+  }
 }
